@@ -39,16 +39,21 @@
     return out;
   }
 
+  const CODES = 'GBP|EUR|USD|AUD|CAD|NZD|CHF|SEK|NOK|DKK|PLN|CZK|HKD|SGD|JPY';
+  const CURRENCY_LINE = new RegExp(`^\\s*(${CODES})\\s*$`);
+  const CURRENCY_CODE = new RegExp(`\\b(${CODES})\\b`, 'g');
   function findTotal(lines) {
     const isTotal = /\btotal\b|amount to pay|you pay|to pay/i;
     const notTotal = /sub-?total|items total|saving|discount|delivery|postage|shipping|vat|tax|before/i;
-    const priceOnly = (l) => amounts(l).length > 0 && l.replace(AMOUNT, '').replace(/[^a-z]/gi, '').length <= 2;
+    const priceOnly = (l) => amounts(l).length > 0 && l.replace(AMOUNT, '').replace(CURRENCY_CODE, '').replace(/[^a-z]/gi, '').length <= 2;
     for (let i = lines.length - 1; i >= 0; i--) {
       const l = lines[i];
       if (!isTotal.test(l) || notTotal.test(l)) continue;
       // Struck-through old price first, then the price you pay: take the last.
       const found = [...amounts(l)];
-      for (let j = i + 1; j < Math.min(lines.length, i + 4) && priceOnly(lines[j]); j++) found.push(...amounts(lines[j]));
+      // Shopify's checkout puts the currency on its own line: "Total", "GBP", "£148.50". Only real
+      // currency codes count, so a line like "VAT" still stops the look-ahead.
+      for (let j = i + 1; j < Math.min(lines.length, i + 4) && (priceOnly(lines[j]) || CURRENCY_LINE.test(lines[j])); j++) found.push(...amounts(lines[j]));
       if (found.length) return found[found.length - 1];
     }
     return null; // no fallback on web pages: product grids have too many prices

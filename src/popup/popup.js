@@ -82,6 +82,7 @@ function verdictHtml(r) {
   if (r.level === 'look') {
     return `<b class="look">? Worth a closer look</b><ul>${list}</ul><p>No other risk signals found. That isn't a guarantee.</p>${age}${how}`;
   }
+  if (r.level === 'unreadable') return '<b class="look">Couldn\'t read this shop yet</b><p>The page is showing a security check, or hasn\'t loaded. Try again once the shop\'s page is showing.</p>';
   if (r.level === 'trusted') return `<b class="none">You trust ${escHtml(r.domain)}</b><p>You told Till Morning you trust this shop, so it doesn't warn you about it.</p>`;
   return `<b class="none">✓ No risk signals found</b><p>${r.known ? `${escHtml(r.domain)} is a well-known shop. ` : ''}That isn't a guarantee.</p>${age}`;
 }

@@ -159,11 +159,25 @@ async function timerCheck(domain, pages) {
 // Runs the frozen engine on what the page gathered. The registry is asked about the domain (and only
 // the domain), except for the 100,000 most-visited sites, where the answer can't change the verdict.
 const WEIGHT = { strong: 0, medium: 1, weak: 2 };
+
+// A bot check ("Just a moment…") or a page that hasn't drawn yet says nothing about the shop, so it
+// gets "Couldn't read this shop yet" rather than a verdict about nothing. (Found in the live check.)
+const CHALLENGE_TITLE = /^(just a moment|attention required|checking your browser|please wait|one moment, please|access denied|verify you are human)/i;
+const CHALLENGE_TEXT = /verify(ing)? you are (a )?human|checking if the site connection is secure|checking your browser before accessing|needs to review the security of your connection|enable javascript and cookies to continue/i;
+function unreadable(snapshot) {
+  const live = snapshot.pages.find((p) => p.url === snapshot.url) || snapshot.pages[0];
+  const text = String(live.text || '');
+  if (CHALLENGE_TITLE.test(String(live.title || '').trim())) return true;
+  if (text.length < 2000 && CHALLENGE_TEXT.test(text)) return true;
+  return snapshot.pages.reduce((n, p) => n + String(p.text || '').trim().length, 0) < 100;
+}
+
 async function scan({ snapshot }) {
   if (!snapshot || !Array.isArray(snapshot.pages) || !snapshot.pages.length || !snapshot.host) return { ok: false };
   const domain = scam.registrableDomain(snapshot.host);
   const s = await store.settings();
   if ((s.trusted || []).includes(domain)) return { ok: true, domain, level: 'trusted', reasons: [] };
+  if (unreadable(snapshot)) return { ok: true, domain, level: 'unreadable', reasons: [] };
   const ctx = await scamContext.load();
   const top = !!ctx.topSites.get(domain);
   const snap = {

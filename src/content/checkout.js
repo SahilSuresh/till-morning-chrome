@@ -294,7 +294,7 @@
 
     if (!checking) return;
     const r = await shopCheck();
-    if (!r || !r.ok || r.level === 'trusted') {
+    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') {
       c.shadow.querySelector('[data-check]')?.remove();
       return;
     }
@@ -321,7 +321,7 @@
     c.render('<div class="check pulse">Checking this shop…</div>', 'shop check');
     const r = await shopCheck();
     if (!c.isOpen()) return r && r.ok && r.level === 'high' ? showScam(r) : undefined;
-    if (!r || !r.ok || r.level === 'trusted') return c.close();
+    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') return c.close();
     if (r.level === 'high') {
       c.render(scamCard(r), 'shop check');
       c.on(scamActions(r, c));

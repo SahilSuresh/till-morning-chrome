@@ -10,6 +10,13 @@ test('reads the total, not the subtotal or delivery', () => {
   assert.equal(reader.findTotal(lines('Total (2 items)\n£40.00\nSaving £5.00')), 40);
 });
 
+test("Shopify's one-page checkout: the currency on its own line", () => {
+  assert.equal(reader.findTotal(lines('Subtotal\n£140.00\nShipping\n£8.50\nTotal\nGBP\n£148.50')), 148.5);
+  assert.equal(reader.findTotal(lines('Total\nUSD $59.00')), 59);
+  // Any other three capitals still stop the look-ahead.
+  assert.equal(reader.findTotal(lines('Total\nVAT\n£3.33')), null);
+});
+
 test('takes the price you pay after a struck-through one', () => {
   assert.equal(reader.findTotal(lines('Total £100.00 £86.50')), 86.5);
 });

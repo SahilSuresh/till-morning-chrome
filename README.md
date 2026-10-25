@@ -79,6 +79,17 @@ writes `paid` into the plan record (`{ active, period, renewsAt, cancelsAt }`). 
 Before the store listing: payments on, the privacy page hosted at a public address, and a support
 email in `config.js`.
 
+## Live check on real shops (25 Oct 2026)
+
+Version 0.3.0 was run on the 300 round-2 shops in a real Chromium: the level matched round 2 on
+260 of 266 unchanged shops (97.7%), no real shop went up to High, and the registry failed on 1.8%
+(all rate limits). It found four reading bugs, fixed in 0.4.1: fetched pages read without the shop's
+CSS (hidden menus, merged lines), the home page read twice after a redirect, a 6-second fetch limit
+too short for slow shops (now 12), and Shopify's one-page checkout total ("Total", "GBP", "£148.50")
+not found. With the fixes: 260 of 264 matched, and 0.4.1 also answers "Couldn't read this shop yet"
+on a bot-check page instead of scoring it. Write-up and per-shop results:
+`/mnt/project-files/chrome-extension/live-check/`.
+
 ## Tests
 
 ```sh
@@ -99,8 +110,10 @@ short tag, to stop a reload counting an order twice.
 Three kinds of request leave the computer, and nothing else:
 
 - **The shop's own pages.** To read the shop the way the accuracy test did, it fetches up to 7 pages
-  from the shop you're on (home, one product, up to 5 policy pages), without your cookies. These go
-  only to that shop.
+  from the shop you're on (home, one product, up to 5 policy pages), without your cookies. Each is
+  laid out off-screen in a frame that runs no scripts, using the style sheets the page names (usually
+  cached already) and loading no pictures, fonts or media, then read with `innerText`. These go only
+  to that shop and wherever it keeps its style sheets.
 - **The registry, for the domain's age.** Only the domain name is sent, to the registry for its ending (found
   through IANA's list, `data.iana.org/rdap/dns.json`). Not the page, not the basket, not your browsing.
 - **The payment service, once payments are on.** Only the random plan ID, to ask whether you've paid.

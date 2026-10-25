@@ -10,7 +10,8 @@
   const PRODUCT_HREF = /\/products?\/[^/?#]+|\/p\/[^/?#]+|\/item\/|\/dp\/|-p-\d+|\/goods\/|\/shop\/[^/?#]+\.html|\.html$/i;
   const POLICY_TEXT = /contact|about|return|refund|shipping|delivery|terms|privacy|imprint|legal|faq|track/i;
   const TIMER = [/\b(\d{1,2})\s*[:h]\s*(\d{2})\s*[:m]\s*(\d{2})\s*s?\b/, /\b(\d{1,2})\s*(?:hours?|hrs?)\s*(\d{1,2})\s*(?:minutes?|mins?)\s*(\d{1,2})\s*(?:seconds?|secs?)/i];
-  const FETCH_TIMEOUT = 6000;
+  const FETCH_TIMEOUT = 12000;
+  const RENDER_TIMEOUT = 5000;
   const MAX_BYTES = 3 * 1024 * 1024;
 
   function timerOf(text) {
@@ -64,9 +65,52 @@
     return pick ? absolute(pick, base) : '';
   }
 
-  // One page, in the crawler's shape.
-  function pageFrom(doc, url, kind, text) {
-    const t = text !== undefined ? text : textOf(doc.body || doc.documentElement);
+  // A fetched page laid out with the shop's own styles, so its text breaks into lines and leaves out
+  // hidden menus the way innerText does on screen. It's drawn off-screen in a frame that can't run
+  // scripts. Its own rules let in style sheets only: no pictures, fonts, media or frames are loaded
+  // (the privacy page says so). Returns null if that can't be done.
+  async function renderedText(doc, url) {
+    let frame = null;
+    try {
+      const copy = doc.cloneNode(true);
+      copy.querySelectorAll('script, noscript, iframe, frame, object, embed, meta[http-equiv], base, link[rel~="preload"], link[rel~="prefetch"], link[rel~="modulepreload"]').forEach((e) => e.remove());
+      copy.querySelectorAll('img, source, video, audio').forEach((e) => { e.removeAttribute('src'); e.removeAttribute('srcset'); });
+      const head = copy.head || copy.documentElement;
+      const base = copy.createElement('base');
+      base.href = url;
+      head.prepend(base);
+      const csp = copy.createElement('meta');
+      csp.setAttribute('http-equiv', 'Content-Security-Policy');
+      csp.setAttribute('content', "default-src 'none'; img-src 'none'; font-src 'none'; media-src 'none'; style-src * 'unsafe-inline'");
+      head.prepend(csp);
+      // Belt and braces: Chrome can still fetch a background picture from an inline style, so every
+      // picture-type property is switched off, last in the page so it wins.
+      const noPictures = copy.createElement('style');
+      noPictures.textContent = '*, *::before, *::after { background-image: none !important; list-style-image: none !important; border-image: none !important; mask-image: none !important; cursor: auto !important; }';
+      (copy.body || copy.documentElement).append(noPictures);
+      frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-same-origin');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.tabIndex = -1;
+      frame.style.cssText = 'position:fixed;left:-20000px;top:0;width:1280px;height:900px;border:0;opacity:0;pointer-events:none';
+      const loaded = new Promise((r) => { frame.onload = r; setTimeout(r, RENDER_TIMEOUT); });
+      frame.srcdoc = `<!doctype html>${copy.documentElement.outerHTML}`;
+      (document.body || document.documentElement).appendChild(frame);
+      await loaded;
+      const body = frame.contentDocument && frame.contentDocument.body;
+      return body ? body.innerText || '' : null;
+    } catch (e) {
+      return null;
+    } finally {
+      if (frame) frame.remove();
+    }
+  }
+
+  // One page, in the crawler's shape. `text` is given for the page on screen (and for fetched pages
+  // that could be laid out); `shown` says whether doc is the live page.
+  function pageFrom(doc, url, kind, text, shown = text !== undefined) {
+    const t = text !== undefined && text !== null ? text : textOf(doc.body || doc.documentElement);
+    text = shown ? t : undefined;
     const links = [...doc.querySelectorAll('a[href]')].slice(0, 800).map((a) => ({
       href: a.getAttribute('href') || '',
       abs: absolute(a.getAttribute('href') || '', url),
@@ -92,7 +136,13 @@
       if (!res.ok || !/html/i.test(res.headers.get('content-type') || '')) return null;
       const html = (await res.text()).slice(0, MAX_BYTES);
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      return pageFrom(doc, res.url || url, kind);
+      const final = res.url || url;
+      // Some themes keep the page hidden until their scripts run; if laying it out lost most of
+      // the words, read it unlaid instead.
+      let text = await renderedText(doc, final);
+      const plain = textOf(doc.body || doc.documentElement);
+      if (text === null || (plain.length > 1500 && text.length < plain.length * 0.5)) text = plain;
+      return pageFrom(doc, final, kind, text, false);
     } catch (e) {
       return null;
     } finally {
@@ -117,7 +167,12 @@
     const sameSite = (href) => { try { return registrableDomain(new URL(href).hostname) === site; } catch (e) { return false; } };
     const live = livePage(here);
 
-    const home = here === 'home' ? live : (await fetchPage(`${location.origin}/`, 'home')) || null;
+    const fetchedHome = here === 'home' ? null : await fetchPage(`${location.origin}/`, 'home');
+    // A shop whose / redirects to the page you're on (say /uk/home): that page is the home page.
+    const same = (a, b) => a.split('#')[0].replace(/\/$/, '') === b.split('#')[0].replace(/\/$/, '');
+    const liveIsHome = here === 'home' || (fetchedHome && same(fetchedHome.url, location.href));
+    if (liveIsHome) live.kind = 'home';
+    const home = liveIsHome ? live : fetchedHome || null;
     const from = home || live;
     const pages = [];
     if (home) pages.push(home);
@@ -128,7 +183,7 @@
       if (link) product = await fetchPage(link.abs, 'product');
     }
     if (product) pages.push(product);
-    if (here !== 'home' && here !== 'product') pages.push(live);
+    if (!liveIsHome && here !== 'product') pages.push(live);
 
     const seen = new Set([location.href.split('#')[0]]);
     const wanted = [];

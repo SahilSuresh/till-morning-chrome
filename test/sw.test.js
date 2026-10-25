@@ -266,6 +266,22 @@ test('a countdown that starts again on the next visit counts as fake urgency', a
   assert.ok(!real.signals.includes('timer_reset'), 'a real countdown keeps going down');
 });
 
+test('a bot-check page gets "couldn\'t read", not a verdict, and nothing is looked up', async () => {
+  const { chrome, fetch } = startWorker(at(25, 14));
+  const challenge = (title, text) => ({ url: 'https://shop.example.com/', host: 'shop.example.com', pages: [{ kind: 'home', url: 'https://shop.example.com/', title, text, links: [], images: [] }] });
+  for (const snap of [
+    challenge('Just a moment...', 'shop.example.com\nVerifying you are human. This may take a few seconds.\nshop.example.com needs to review the security of your connection before proceeding.'),
+    challenge('shop.example.com', 'Verify you are human by completing the action below.'),
+    challenge('Shop', ''),
+  ]) {
+    const r = await chrome.send({ type: 'scan', snapshot: snap });
+    assert.equal(r.level, 'unreadable', snap.pages[0].title);
+  }
+  assert.equal(fetch.calls.filter((u) => !u.startsWith('chrome-extension:')).length, 0);
+  // A short but real page is still checked.
+  assert.notEqual((await chrome.send({ type: 'scan', snapshot: fakeShop() })).level, 'unreadable');
+});
+
 test('"I trust this shop" stops the warnings for it', async () => {
   const { chrome, fetch } = startWorker(at(25, 14));
   await chrome.send({ type: 'trust', domain: 'nike-outlet-uk.shop' });

@@ -61,6 +61,10 @@ test.before(async () => {
     const url = new URL(req.url, 'http://x');
     shopLog.push({ host, path: url.pathname, cookie: req.headers.cookie || null });
     const file = shop && PAGES[url.pathname];
+    if (url.pathname === '/assets/site.css') {
+      res.writeHead(200, { 'content-type': 'text/css' });
+      return res.end('.mega { display: none; } h1 { display: block; }');
+    }
     const send = () => {
       if (!file || !fs.existsSync(path.join(FIX, shop.dir, file))) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end('<h1>Not found</h1>'); }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -281,4 +285,27 @@ test('after the free week, the shop check still runs on its own, free', async ()
   } finally {
     await worker.evaluate((p) => chrome.storage.local.set({ plan: p }), before);
   }
+});
+
+test('fetched pages are read as laid out: hidden menus left out, no pictures or fonts loaded', async () => {
+  const page = await context.newPage();
+  await page.goto(shop('www.oakandpine-home.co.uk', '/checkouts/c1'));
+  const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({ url: url + '*' }))[0].id, shop('www.oakandpine-home.co.uk', '/checkouts/'));
+  shopLog.length = 0;
+  const snap = await worker.evaluate(async (id) => {
+    await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/shared/reader.js', 'src/engine/scamcheck.js', 'src/content/snapshot.js'] });
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: id }, func: () => globalThis.TM.snapshot.build() });
+    return result;
+  }, tabId);
+  const home = snap.pages.find((p) => p.kind === 'home');
+  assert.match(home.text, /Made in our Bath workshop/);
+  assert.match(home.text, /Company No\. 09876543/);
+  assert.doesNotMatch(home.text, /Hidden menu/, 'a menu the shop hides with CSS is left out');
+  assert.ok(home.text.split('\n').some((l) => l.trim() === 'Handmade homeware'), 'blocks break onto their own lines');
+  const paths = shopLog.map((r) => r.path);
+  assert.ok(paths.includes('/assets/site.css'), 'the style sheet is used');
+  assert.deepEqual(paths.filter((p) => /\.(png|jpe?g|woff2?)$/.test(p)), [], 'no pictures or fonts are loaded');
+  // The off-screen frame is gone afterwards.
+  assert.equal(await page.evaluate(() => document.querySelectorAll('iframe').length), 0);
+  await page.close();
 });
