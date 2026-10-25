@@ -4,22 +4,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { ROOT } = require('./load');
-const { fakeChrome, clock } = require('./fake-chrome');
+const { fakeChrome, clock, fakeFetch } = require('./fake-chrome');
 
 const tick = () => new Promise((r) => setImmediate(r));
 
-function startWorker(at, seed = {}) {
+function startWorker(at, seed = {}, rdapAnswers = {}) {
   const chrome = fakeChrome();
   Object.assign(chrome._data, structuredClone(seed));
   const time = clock(at);
-  const context = vm.createContext({ console, URL, setTimeout, setImmediate, Intl, structuredClone, chrome, Date: time.Date });
+  const fetch = fakeFetch(ROOT, rdapAnswers);
+  const context = vm.createContext({ console, URL, setTimeout, clearTimeout, setImmediate, Intl, structuredClone, chrome, fetch, AbortController, Date: time.Date });
   context.globalThis = context;
   context.self = context;
   context.importScripts = (...files) => {
     for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), context, { filename: f });
   };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/background/sw.js'), 'utf8'), context, { filename: 'sw.js' });
-  return { chrome, time, context };
+  return { chrome, time, context, fetch };
 }
 
 const at = (d, h, m = 0) => new Date(2026, 9, d, h, m);
@@ -198,4 +199,104 @@ test('over-budget moments are kept for the report', async () => {
   const { chrome } = startWorker(at(25, 14));
   await chrome.send({ type: 'moment', host: 'boohoo.com', total: 35, by: 5, outcome: 'parked' });
   assert.equal(chrome._data.moments[0].outcome, 'parked');
+});
+
+// ---- The shop check ---------------------------------------------------------------------------------
+
+const fakeShop = (host = 'nike-outlet-uk.shop', timer = null) => ({
+  url: `https://${host}/checkout`,
+  host,
+  capturedAt: at(25, 14).toISOString(),
+  pages: [
+    { kind: 'home', url: `https://${host}/`, title: 'Nike Outlet UK', timer,
+      text: 'Nike Outlet UK\nNike Air Max 90\nWas £120.00 Now £33.00\nNike Dunk Low\nWas £110.00 Now £29.00\nNike trainers 72% off\nContact: nikeoutletuk@gmail.com',
+      links: [{ href: '#', abs: `https://${host}/#`, text: 'Facebook' }], images: [] },
+    { kind: 'checkout', url: `https://${host}/checkout`, title: 'Checkout', text: 'Checkout\nTotal £33.00\nPay now', links: [], images: [] },
+  ],
+});
+const registered = (days) => ({
+  events: [{ eventAction: 'registration', eventDate: new Date(at(25, 14).getTime() - days * 86400000).toISOString() }],
+  entities: [{ roles: ['registrar'], vcardArray: ['vcard', [['version', {}, 'text', '4.0'], ['fn', {}, 'text', 'Example Registrar Ltd']]] }],
+});
+
+test('a fake shop gets High risk, with plain reasons', async () => {
+  const { chrome } = startWorker(at(25, 14), {}, { 'nike-outlet-uk.shop': registered(9) });
+  const r = await chrome.send({ type: 'scan', snapshot: fakeShop() });
+  assert.equal(r.level, 'high');
+  assert.ok(r.reasons.includes('Website registered 9 days ago'), r.reasons.join(' | '));
+  assert.ok(r.reasons.some((x) => /Nike/.test(x)));
+  assert.equal(r.all.length, r.count);
+  assert.equal(r.all[0], r.reasons[0]);
+  assert.equal(r.lookupFailed, false);
+});
+
+test('the only outside requests are the registry list and the bare domain', async () => {
+  const { chrome, fetch } = startWorker(at(25, 14), {}, { 'nike-outlet-uk.shop': registered(9) });
+  await chrome.send({ type: 'scan', snapshot: fakeShop() });
+  await chrome.send({ type: 'scan', snapshot: fakeShop() });
+  const outside = fetch.calls.filter((u) => !u.startsWith('chrome-extension:'));
+  assert.deepEqual(outside, ['https://data.iana.org/rdap/dns.json', 'https://rdap.centralnic.com/shop/domain/nike-outlet-uk.shop']);
+  assert.ok(!outside.some((u) => /checkout|gmail|Nike Air/i.test(u)));
+});
+
+test('the 100,000 most-visited sites are not looked up', async () => {
+  const { chrome, fetch } = startWorker(at(25, 14));
+  const r = await chrome.send({ type: 'scan', snapshot: fakeShop('www.google.com') });
+  assert.equal(r.ok, true);
+  assert.equal(fetch.calls.filter((u) => !u.startsWith('chrome-extension:')).length, 0);
+});
+
+test('no registry answer: the check still runs, and says so', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  const r = await chrome.send({ type: 'scan', snapshot: fakeShop() });
+  assert.equal(r.lookupFailed, true);
+  assert.ok(['high', 'look'].includes(r.level));
+});
+
+test('a countdown that starts again on the next visit counts as fake urgency', async () => {
+  const { chrome, time } = startWorker(at(25, 14), {}, { 'nike-outlet-uk.shop': registered(400) });
+  const first = await chrome.send({ type: 'scan', snapshot: fakeShop(undefined, 600) });
+  assert.ok(!first.signals.includes('timer_reset'));
+  time.set(new Date(at(25, 14).getTime() + 60000));
+  const again = await chrome.send({ type: 'scan', snapshot: fakeShop(undefined, 600) });
+  assert.ok(again.signals.includes('timer_reset'), again.signals.join(' '));
+  time.set(new Date(at(25, 14).getTime() + 120000));
+  const real = await chrome.send({ type: 'scan', snapshot: fakeShop(undefined, 480) });
+  assert.ok(!real.signals.includes('timer_reset'), 'a real countdown keeps going down');
+});
+
+test('"I trust this shop" stops the warnings for it', async () => {
+  const { chrome, fetch } = startWorker(at(25, 14));
+  await chrome.send({ type: 'trust', domain: 'nike-outlet-uk.shop' });
+  const r = await chrome.send({ type: 'scan', snapshot: fakeShop() });
+  assert.equal(r.level, 'trusted');
+  assert.equal(fetch.calls.filter((u) => !u.startsWith('chrome-extension:')).length, 0);
+});
+
+test('"Leave this shop" closes the tab it came from', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  await chrome.send({ type: 'leave' }, { tab: { id: 42 } });
+  assert.deepEqual([...chrome._closed], [42]);
+});
+
+test('checking every shop registers the card everywhere once allowed, and removes it when not', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  assert.equal((await chrome.send({ type: 'allSites' })).on, false);
+  assert.equal(chrome._scripts.size, 0);
+  chrome._allSites = true;
+  await chrome.send({ type: 'allSites' });
+  const reg = chrome._scripts.get('all-sites');
+  assert.deepEqual([...reg.matches], ['*://*/*']);
+  assert.ok(reg.excludeMatches.includes('*://*.asos.com/*'));
+  assert.ok(reg.js.includes('src/content/snapshot.js'));
+  chrome._allSites = false;
+  await chrome.send({ type: 'allSites' });
+  assert.equal(chrome._scripts.size, 0);
+});
+
+test('registry answers: date and registrar', () => {
+  const { context } = startWorker(at(25, 14));
+  const r = context.TM.rdap.parse(registered(9), 'rdap.centralnic.com');
+  assert.equal(r.registrar, 'Example Registrar Ltd');
+  assert.ok(r.registered);
 });

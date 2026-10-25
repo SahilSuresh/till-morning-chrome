@@ -126,6 +126,12 @@
     return h;
   }
 
+  // One of the 30 big shops in the manifest? (Known UK retailers: no shop check needed there.)
+  function bundled(hostname) {
+    const h = shopOf(hostname);
+    return Object.values(TYPES).some((shops) => shops.includes(h));
+  }
+
   function shopType(host) {
     const h = String(host || '').toLowerCase();
     for (const [type, shops] of Object.entries(TYPES)) if (shops.some((s) => h === s || h.endsWith(`.${s}`))) return type;
@@ -178,5 +184,5 @@
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
   }
 
-  TM.ledger = { shopOf, month, week, within, resets, plan, PLANS, spent, stillToPay, over, shopType, report, tag, clampPayday, SHORT, dayLabel };
+  TM.ledger = { shopOf, bundled, month, week, within, resets, plan, PLANS, spent, stillToPay, over, shopType, report, tag, clampPayday, SHORT, dayLabel };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

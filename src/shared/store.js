@@ -9,6 +9,7 @@
     nightLock: { on: true, from: 23, to: 7 },
     // Budget: a monthly amount, a per-order cap, or both. The month starts on payday (1 to 28).
     budget: { monthly: null, perOrder: null, payday: 1 },
+    trusted: [], // shops you said you trust: no more scam warnings for them
   };
 
   const get = (keys) => chrome.storage.local.get(keys);

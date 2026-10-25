@@ -9,6 +9,11 @@
 <body>
   <main class="popup">
     <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <section class="legit card" aria-labelledby="lg">
+      <h2 id="lg">Is this legit?</h2>
+      <button class="btn primary" id="legit">Check this page</button>
+      <div class="verdict" id="verdict" role="status" hidden></div>
+    </section>
     <section class="meter card" aria-labelledby="mname">
       <div class="head"><h2 id="mname">This month</h2><span class="muted small" id="mlabel"></span></div>
       <div class="spent"><b id="mspent">£0</b> <span class="muted small" id="mof"></span></div>
@@ -23,6 +28,7 @@
     </section>
     <a class="btn second" id="all" href="../pages/waiting.html" target="_blank">Open the waiting room</a>
     <section class="settings" aria-label="Settings">
+      <label class="row"><span>Check every shop's checkout<small class="hint">Not just the 30 big shops. Read on this computer.</small></span><input type="checkbox" id="allsites"></label>
       <label class="row"><span>Night lock, 23:00 to 07:00</span><input type="checkbox" id="night"></label>
       <label class="row"><span>Your pay, £ an hour</span><input type="number" id="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
     </section>

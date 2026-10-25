@@ -1,9 +1,12 @@
 // Till Morning service worker: answers the checkout card, keeps the waiting room and the spending
 // log, and brings parked baskets back with a notification when they're ready. All changes to stored
 // lists happen here, one at a time. Nothing here uses the network.
-importScripts('/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js');
+importScripts(
+  '/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js',
+  '/src/engine/scamcheck.js', '/src/engine/context.js', '/src/engine/rdap.js',
+);
 
-const { rules, store, ledger } = self.TM;
+const { rules, store, ledger, scam, scamContext, rdap } = self.TM;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const HOUR = 3600 * 1000;
@@ -124,6 +127,96 @@ async function addOrder({ host, total, at, payLater }) {
   return { ok: true, order: entry };
 }
 
+// ---- The shop check -----------------------------------------------------------------------------
+
+// A countdown that starts again on a later visit is a fake deadline. The test crawler checked this
+// with a second visit; here the second visit is yours: each page's timer is remembered for 6 hours.
+async function timerCheck(domain, pages) {
+  const page = pages.find((p) => typeof p.timer === 'number');
+  if (!page) return null;
+  const key = `${domain}|${String(page.url).split('#')[0]}`;
+  const now = Date.now();
+  const { timers = {} } = await chrome.storage.local.get('timers');
+  const prev = timers[key];
+  timers[key] = { t: page.timer, at: now };
+  const keys = Object.keys(timers);
+  if (keys.length > 300) delete timers[keys[0]];
+  await chrome.storage.local.set({ timers });
+  if (!prev || now - prev.at > 6 * HOUR) return null;
+  const elapsed = Math.round((now - prev.at) / 1000);
+  return { t1: prev.t, t2: page.timer, elapsed, reset: page.timer > prev.t - elapsed / 2 };
+}
+
+// Runs the frozen engine on what the page gathered. The registry is asked about the domain (and only
+// the domain), except for the 100,000 most-visited sites, where the answer can't change the verdict.
+const WEIGHT = { strong: 0, medium: 1, weak: 2 };
+async function scan({ snapshot }) {
+  if (!snapshot || !Array.isArray(snapshot.pages) || !snapshot.pages.length || !snapshot.host) return { ok: false };
+  const domain = scam.registrableDomain(snapshot.host);
+  const s = await store.settings();
+  if ((s.trusted || []).includes(domain)) return { ok: true, domain, level: 'trusted', reasons: [] };
+  const ctx = await scamContext.load();
+  const top = !!ctx.topSites.get(domain);
+  const snap = {
+    ...snapshot,
+    rdap: top ? null : await rdap.lookup(domain),
+    timer: await timerCheck(domain, snapshot.pages),
+  };
+  const r = scam.analyze(snap, { ...ctx, trusted: s.trusted || [] });
+  return {
+    ok: true,
+    domain,
+    level: r.level,
+    reasons: r.reasons,
+    // Every reason, strongest first (the engine's own order); the card shows the first four.
+    all: [...r.signals].sort((a, b) => WEIGHT[a.weight] - WEIGHT[b.weight]).map((x) => x.reason),
+    count: r.signals.length,
+    signals: r.signals.map((x) => x.id),
+    anchors: r.anchors,
+    known: r.anchors.includes('known_retailer') || r.anchors.includes('top_site'),
+    lookupFailed: !top && !(snap.rdap && snap.rdap.registered),
+  };
+}
+
+// "I trust this shop, carry on": no more warnings for it.
+async function trust({ domain }) {
+  const s = await store.settings();
+  const list = [...new Set([...(s.trusted || []), String(domain || '').toLowerCase()])].filter(Boolean).slice(-500);
+  await store.saveSettings({ trusted: list });
+  return { ok: true };
+}
+
+// "Leave this shop": back where you came from, or close the tab if there's nowhere to go back to.
+async function leave(message, sender) {
+  if (sender && sender.tab && sender.tab.id !== undefined) await chrome.tabs.remove(sender.tab.id);
+  return { ok: true };
+}
+
+// "Show me how to check": a page of steps anyone can take, with this shop's name filled in.
+async function howto({ domain, reasons, level }) {
+  const q = new URLSearchParams({ d: String(domain || ''), l: String(level || '') });
+  for (const r of (reasons || []).slice(0, 12)) q.append('r', String(r));
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`src/pages/check.html?${q}`) });
+  return { ok: true };
+}
+
+// ---- Checking every shop's checkout (optional, asked for in the pop-up) ---------------------------
+// Without it, the card only appears on the 30 shops in the manifest; "Is this legit?" works anywhere.
+const ALL_SITES = ['*://*/*'];
+function allSitesScript() {
+  const main = chrome.runtime.getManifest().content_scripts[0];
+  return { id: 'all-sites', matches: ALL_SITES, excludeMatches: main.matches, js: main.js, runAt: 'document_idle' };
+}
+async function syncAllSites() {
+  const on = await chrome.permissions.contains({ origins: ALL_SITES });
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ['all-sites'] });
+  if (on && !existing.length) await chrome.scripting.registerContentScripts([allSitesScript()]);
+  if (!on && existing.length) await chrome.scripting.unregisterContentScripts({ ids: ['all-sites'] });
+  return { ok: true, on };
+}
+chrome.permissions.onAdded.addListener(() => syncAllSites());
+chrome.permissions.onRemoved.addListener(() => syncAllSites());
+
 // ---- Ready: bring the basket back ---------------------------------------------------------------
 
 async function ready(id) {
@@ -178,13 +271,18 @@ const handlers = {
   fixOrder,
   addOrder,
   meter: () => meter(),
+  scan,
+  trust,
+  leave,
+  howto,
+  allSites: syncAllSites,
   open: ({ id }) => openBasket(id).then(() => ({ ok: true })),
   letGo: ({ id }) => letGo(id).then(() => ({ ok: true })),
 };
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message && message.type];
   if (!handler) return false;
-  handler(message).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
+  handler(message, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
   return true; // answer asynchronously
 });
 
@@ -199,5 +297,5 @@ async function restoreAlarms() {
     else if (!existing.has(name)) chrome.alarms.create(name, { when: p.readyAt });
   }
 }
-chrome.runtime.onStartup.addListener(restoreAlarms);
-chrome.runtime.onInstalled.addListener(restoreAlarms);
+chrome.runtime.onStartup.addListener(() => { restoreAlarms(); syncAllSites(); });
+chrome.runtime.onInstalled.addListener(() => { restoreAlarms(); syncAllSites(); });

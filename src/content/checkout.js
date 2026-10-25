@@ -67,11 +67,25 @@
     .ghost { margin-top: 8px; width: 100%; padding: 6px; background: transparent; color: #93A5FF; font-size: 14px; font-weight: 700; }
     .ghost[disabled] { color: #8A8EC6; cursor: default; }
     .fine { margin: 8px 0 0; font-size: 12px; color: #8A8EC6; text-align: center; }
+    .check { margin-top: 12px; border-radius: 14px; padding: 9px 12px; font-size: 13px; font-weight: 600; background: #1C2057; color: #B4B6E4; }
+    .check b { color: #F3F2FF; }
+    .check.ok b { color: #6EE7B7; }
+    .check.look { background: rgba(255,201,77,.12); }
+    .check.look b { color: #FFC94D; }
+    .check ul, .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
+    .check li { margin-top: 3px; }
+    .check li::before { content: "! "; color: #FFC94D; font-weight: 800; }
+    .reasons li { display: flex; gap: 8px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; }
+    .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: rgba(255,143,120,.2); color: #FF8F78; display: grid; place-items: center; font-size: 11px; font-weight: 900; }
+    .link { background: none; padding: 0; margin-top: 6px; color: #93A5FF; font-weight: 700; font-size: 13px; text-decoration: underline; }
+    .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 4px 0 #B84A36; color: #2A0E08; }
+    .pulse { animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .55; } }
     .done { text-align: center; }
     .moon { font-size: 40px; margin-top: 4px; }
     @keyframes up { from { transform: translateY(16px); opacity: .6; } }
     @keyframes fade { from { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .dim, .card { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .dim, .card, .pulse { animation: none; } }
   `;
 
   // Puts a card on the page in a closed shadow root, so the shop's styles and scripts can't reach it.
@@ -79,11 +93,9 @@
     const root = document.createElement('div');
     root.setAttribute('data-till-morning', '');
     const shadow = root.attachShadow({ mode: 'closed' });
+    const brand = (what = host) => `<div class="brand"><span class="dot">☾</span> Till Morning · ${esc(what)}<button class="x" data-act="close" aria-label="Close">×</button></div>`;
     shadow.innerHTML = `<style>${css}</style>${modal ? '<div class="dim"></div>' : ''}
-      <div class="card" role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${esc(label)}">
-        <div class="brand"><span class="dot">☾</span> Till Morning · ${esc(host)}<button class="x" data-act="close" aria-label="Close">×</button></div>
-        ${html}
-      </div>`;
+      <div class="card" role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${esc(label)}">${brand()}${html}</div>`;
     document.documentElement.appendChild(root);
     const card = shadow.querySelector('.card');
     let closed = false;
@@ -111,7 +123,12 @@
         if (b.dataset.act === 'close') return close();
         if (handlers[b.dataset.act]) handlers[b.dataset.act](b);
       });
-    return { shadow, card, close, done, on };
+    // Swap what the card says, keeping the card where it is.
+    const render = (inner, what) => {
+      card.classList.remove('done');
+      card.innerHTML = brand(what) + inner;
+    };
+    return { shadow, card, close, done, on, render, isOpen: () => !closed };
   }
 
   // The slow door: a minute, no telling off, then the button lets you through.
@@ -127,6 +144,51 @@
     };
     tick();
   }
+
+  // ---- The shop check ------------------------------------------------------------------------------
+  // On the 30 big shops in the manifest there's nothing to check. Anywhere else (when you've let
+  // Till Morning check every shop's checkout) it gathers the shop's pages and asks the engine.
+  const checkable = () => !ledger.bundled(location.hostname) && TM.snapshot && TM.scam;
+
+  async function shopCheck() {
+    try {
+      const snapshot = await TM.snapshot.build({ kind: 'checkout' });
+      return await ask({ type: 'scan', snapshot });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const reasonsList = (r) => r.reasons.map((x) => `<li>${esc(x)}</li>`).join('');
+  function checkRow(r) {
+    if (r.level === 'look') {
+      return `<div class="check look"><b>? Worth a closer look</b><ul>${reasonsList(r)}</ul>
+        <button class="link" data-act="howto">How to check it yourself</button></div>`;
+    }
+    const age = r.lookupFailed ? ' The registry didn\'t answer, so the site\'s age wasn\'t checked.' : '';
+    return `<div class="check ok"><b>✓ No risk signals found on this shop.</b> That isn't a guarantee.${age}</div>`;
+  }
+
+  function scamCard(r) {
+    const n = r.count || r.reasons.length;
+    return `
+      <h2>Hold on. This shop shows ${n} risk signal${n === 1 ? '' : 's'}.</h2>
+      <ul class="reasons">${r.reasons.map((x) => `<li><span class="xx">✕</span><span>${esc(x)}</span></li>`).join('')}</ul>
+      ${n > r.reasons.length ? `<button class="link" data-act="howto">and ${n - r.reasons.length} more</button>` : ''}
+      <button class="main danger" data-act="leave">Leave this shop</button>
+      <button class="second" data-act="howto">Show me how to check</button>
+      <button class="ghost" data-act="trust">I trust this shop, carry on</button>
+      <p class="fine">Risk signals, not proof. Checked on this computer.</p>`;
+  }
+
+  const scamActions = (r, c, afterTrust) => ({
+    leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
+    howto: () => ask({ type: 'howto', domain: r.domain, reasons: r.all || r.reasons, level: r.level }),
+    trust: async () => {
+      await ask({ type: 'trust', domain: r.domain });
+      afterTrust ? afterTrust() : c.close();
+    },
+  });
 
   // ---- At checkout ---------------------------------------------------------------------------------
   let shown = false;
@@ -194,9 +256,17 @@
       outcome = o;
       ask({ type: 'moment', host, total, by: over.by, outcome: o });
     };
-    const c = mount(html, { label: 'Till Morning at checkout', onClose: () => record('back') });
+    const checking = checkable();
+    const pending = checking ? '<div class="check pulse" data-check>Checking this shop…</div>' : '';
+    const withCheck = (row) => html.replace('</h2>', `</h2>${row}`);
+    const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back') });
     const payload = { price: total, items, host, url: location.href, what };
+    let check = null;
+    const backToBasket = () => { c.render(withCheck(check && check.level !== 'high' ? checkRow(check) : '')); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
     c.on({
+      leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
+      howto: () => check && ask({ type: 'howto', domain: check.domain, reasons: check.all || check.reasons, level: check.level }),
+      trust: async () => { if (check) await ask({ type: 'trust', domain: check.domain }); check = null; backToBasket(); },
       park: async () => {
         record('parked');
         const r = await ask({ type: 'park', ...payload });
@@ -213,6 +283,35 @@
       sure: (b) => slowDoor(b, 'Carry on to checkout', 'through'),
       through: () => { record('sure'); c.close(); },
     });
+    c.shadow.querySelector('.main').focus({ preventScroll: true });
+
+    if (!checking) return;
+    const r = await shopCheck();
+    if (!r || !r.ok || r.level === 'trusted') {
+      c.shadow.querySelector('[data-check]')?.remove();
+      return;
+    }
+    check = r;
+    if (r.level === 'high') {
+      // A likely scam matters more than the basket: the warning takes over the card, or comes back
+      // if the card was already closed.
+      if (c.isOpen()) {
+        c.render(scamCard(r), 'shop check');
+        c.shadow.querySelector('.main').focus({ preventScroll: true });
+      } else {
+        showScam(r);
+      }
+      return;
+    }
+    const row = c.shadow.querySelector('[data-check]');
+    if (row) row.outerHTML = checkRow(r);
+  }
+
+  // The warning on its own, when the checkout card was closed before the check finished.
+  function showScam(r) {
+    const c = mount(scamCard(r), { label: 'Till Morning shop check' });
+    c.render(scamCard(r), 'shop check');
+    c.on(scamActions(r, c));
     c.shadow.querySelector('.main').focus({ preventScroll: true });
   }
 

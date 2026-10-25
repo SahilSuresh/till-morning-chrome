@@ -10,6 +10,9 @@ function fakeChrome() {
     _alarms: new Map(),
     _notes: new Map(),
     _tabs: [],
+    _closed: [],
+    _scripts: new Map(),
+    _allSites: false,
     storage: {
       local: {
         get: async (keys) => {
@@ -31,8 +34,19 @@ function fakeChrome() {
       onButtonClicked: listeners('button'),
       onClicked: listeners('click'),
     },
-    tabs: { create: async (t) => { chrome._tabs.push(t); return t; } },
+    tabs: { create: async (t) => { chrome._tabs.push(t); return t; }, remove: async (id) => { chrome._closed.push(id); } },
+    permissions: {
+      contains: async () => chrome._allSites,
+      onAdded: listeners('added'),
+      onRemoved: listeners('removed'),
+    },
+    scripting: {
+      getRegisteredContentScripts: async ({ ids }) => [...chrome._scripts.values()].filter((x) => ids.includes(x.id)),
+      registerContentScripts: async (list) => { for (const x of list) chrome._scripts.set(x.id, x); },
+      unregisterContentScripts: async ({ ids }) => { for (const id of ids) chrome._scripts.delete(id); },
+    },
     runtime: {
+      getManifest: () => require('../manifest.json'),
       onMessage: listeners('message'),
       onStartup: listeners('startup'),
       onInstalled: listeners('installed'),
@@ -41,9 +55,9 @@ function fakeChrome() {
     },
   };
   // Send a message the way a content script would, and wait for the answer.
-  chrome.send = (message) =>
+  chrome.send = (message, sender = {}) =>
     new Promise((resolve) => {
-      const kept = chrome.runtime.onMessage.fire(message, {}, resolve);
+      const kept = chrome.runtime.onMessage.fire(message, sender, resolve);
       if (!kept.includes(true)) resolve(undefined);
     });
   return chrome;
@@ -59,4 +73,28 @@ function clock(start) {
   return { Date: FixedDate, set: (d) => { now = d.getTime(); }, now: () => now };
 }
 
-module.exports = { fakeChrome, clock };
+// fetch for the service worker: extension files come from disk; the registry answers from a table.
+function fakeFetch(root, rdap = {}) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const calls = [];
+  const reply = (status, body, type = 'application/json') => ({
+    ok: status < 400, status, url: '', headers: { get: () => type },
+    json: async () => JSON.parse(body), text: async () => body,
+  });
+  const f = async (url) => {
+    calls.push(String(url));
+    const u = new URL(url);
+    if (u.protocol === 'chrome-extension:') return reply(200, fs.readFileSync(path.join(root, u.pathname), 'utf8'), 'text/plain');
+    if (u.href === 'https://data.iana.org/rdap/dns.json') {
+      return reply(200, JSON.stringify({ services: [[['com', 'net'], ['https://rdap.verisign.com/com/v1/']], [['uk'], ['https://rdap.nominet.uk/uk/']], [['shop'], ['https://rdap.centralnic.com/shop/']]] }));
+    }
+    const m = u.pathname.match(/\/domain\/(.+)$/);
+    if (m && rdap[decodeURIComponent(m[1])]) return reply(200, JSON.stringify(rdap[decodeURIComponent(m[1])]));
+    return reply(404, '{}');
+  };
+  f.calls = calls;
+  return f;
+}
+
+module.exports = { fakeChrome, clock, fakeFetch };

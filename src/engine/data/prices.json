@@ -1,0 +1,222 @@
+{
+ "_note": "Approximate UK retail prices in \u00a3, for 'far below the usual' only (the check fires under 40% of this). Check each against the brand's site before the frozen test run. Each item needs the brand and the model name, so a lone model word (\"1460\", \"samba\") on an unrelated page does not match.",
+ "items": [
+  {
+   "name": "Nike Dunk Low",
+   "match": [
+    "nike",
+    "dunk low"
+   ],
+   "typical": 100
+  },
+  {
+   "name": "Nike Air Force 1",
+   "match": [
+    "air force 1"
+   ],
+   "typical": 110
+  },
+  {
+   "name": "Air Jordan 1",
+   "match": [
+    "jordan 1"
+   ],
+   "typical": 120
+  },
+  {
+   "name": "Nike Air Max 90",
+   "match": [
+    "air max 90"
+   ],
+   "typical": 135
+  },
+  {
+   "name": "adidas Samba OG",
+   "match": [
+    "adidas",
+    "samba"
+   ],
+   "typical": 90
+  },
+  {
+   "name": "adidas Gazelle",
+   "match": [
+    "adidas",
+    "gazelle"
+   ],
+   "typical": 90
+  },
+  {
+   "name": "New Balance 550",
+   "match": [
+    "new balance",
+    "550"
+   ],
+   "typical": 110
+  },
+  {
+   "name": "UGG Tasman",
+   "match": [
+    "ugg",
+    "tasman"
+   ],
+   "typical": 110
+  },
+  {
+   "name": "UGG Classic Mini",
+   "match": [
+    "ugg",
+    "classic mini"
+   ],
+   "typical": 150
+  },
+  {
+   "name": "Dr. Martens 1460",
+   "match": [
+    "martens",
+    "1460"
+   ],
+   "typical": 170
+  },
+  {
+   "name": "Birkenstock Boston",
+   "match": [
+    "birkenstock",
+    "boston"
+   ],
+   "typical": 130
+  },
+  {
+   "name": "Stanley Quencher",
+   "match": [
+    "stanley",
+    "quencher"
+   ],
+   "typical": 45
+  },
+  {
+   "name": "Dyson Airwrap",
+   "match": [
+    "dyson",
+    "airwrap"
+   ],
+   "typical": 480
+  },
+  {
+   "name": "Dyson Supersonic",
+   "match": [
+    "dyson",
+    "supersonic"
+   ],
+   "typical": 330
+  },
+  {
+   "name": "Dyson V15",
+   "match": [
+    "dyson",
+    "v15"
+   ],
+   "typical": 600
+  },
+  {
+   "name": "AirPods Pro",
+   "match": [
+    "airpods pro"
+   ],
+   "typical": 229
+  },
+  {
+   "name": "PlayStation 5",
+   "match": [
+    "ps5"
+   ],
+   "typical": 430
+  },
+  {
+   "name": "Nintendo Switch 2",
+   "match": [
+    "nintendo",
+    "switch 2"
+   ],
+   "typical": 400
+  },
+  {
+   "name": "The North Face Nuptse",
+   "match": [
+    "north face",
+    "nuptse"
+   ],
+   "typical": 300
+  },
+  {
+   "name": "Canada Goose parka",
+   "match": [
+    "canada goose"
+   ],
+   "typical": 900
+  },
+  {
+   "name": "Moncler down jacket",
+   "match": [
+    "moncler"
+   ],
+   "typical": 1000
+  },
+  {
+   "name": "Barbour Beaufort",
+   "match": [
+    "barbour",
+    "beaufort"
+   ],
+   "typical": 280
+  },
+  {
+   "name": "LEGO Titanic 10294",
+   "match": [
+    "lego",
+    "titanic"
+   ],
+   "typical": 630
+  },
+  {
+   "name": "LEGO Millennium Falcon UCS",
+   "match": [
+    "lego",
+    "millennium falcon"
+   ],
+   "typical": 735
+  },
+  {
+   "name": "Le Creuset casserole",
+   "match": [
+    "le creuset",
+    "casserole"
+   ],
+   "typical": 280
+  },
+  {
+   "name": "Ninja dual air fryer",
+   "match": [
+    "ninja",
+    "air fryer"
+   ],
+   "typical": 180
+  },
+  {
+   "name": "Hoka Clifton",
+   "match": [
+    "hoka",
+    "clifton"
+   ],
+   "typical": 130
+  },
+  {
+   "name": "Salomon XT-6",
+   "match": [
+    "salomon",
+    "xt-6"
+   ],
+   "typical": 170
+  }
+ ]
+}

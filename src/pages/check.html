@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a shop yourself · Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <style>
+    main { max-width: 600px; margin: 0 auto; padding: 36px 16px 64px; display: flex; flex-direction: column; gap: 16px; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 18px; margin-bottom: 6px; }
+    ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
+    li p { margin: 4px 0 0; color: var(--t2); }
+    .found li { list-style: none; margin-left: -20px; }
+    .found li::before { content: "! "; color: var(--amber); font-weight: 800; }
+    .fine { font-size: 12.5px; color: var(--t3); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="dot">☾</span> Till Morning · shop check</div>
+    <h1>Check <span id="shop">this shop</span> yourself</h1>
+    <section class="card" id="foundbox" hidden>
+      <h2>What Till Morning noticed</h2>
+      <ol class="found" id="found"></ol>
+      <p class="fine">Risk signals, not proof.</p>
+    </section>
+    <section class="card">
+      <h2>Five checks, about five minutes</h2>
+      <ol>
+        <li><b>Look the company up.</b>
+          <p>A UK shop should show a company name and number. Search for it on <a id="ch" target="_blank" rel="noopener">Companies House</a>. No company, or one that was set up last month, is a reason to stop.</p></li>
+        <li><b>Read recent reviews.</b>
+          <p>Look at the newest reviews on <a id="tp" target="_blank" rel="noopener">Trustpilot</a> and search for the shop's name with "scam". "Never arrived" and "sent a cheap copy" are the patterns to look for.</p></li>
+        <li><b>Check the address and returns.</b>
+          <p>Is there a UK address, a phone number and a returns address in the UK? Returns that go abroad, or "email us for the return address", usually mean the shop isn't where it says.</p></li>
+        <li><b>Compare the price.</b>
+          <p>If a big brand is 70% off or more, check the brand's own site. Big brands rarely sell through shops you haven't heard of at those prices.</p></li>
+        <li><b>Pay in a way you can get back.</b>
+          <p>A credit card gives you Section 75 protection on things costing £100 to £30,000. PayPal has buyer protection. Never pay by bank transfer or crypto to a shop you don't know.</p></li>
+      </ol>
+    </section>
+    <p class="fine">Till Morning checks shops on this computer. It can miss scams, and a warning isn't proof. If you think you've been scammed, call your bank first.</p>
+  </main>
+  <script src="check.js"></script>
+</body>
+</html>
