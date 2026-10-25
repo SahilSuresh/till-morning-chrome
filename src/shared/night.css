@@ -1,0 +1,33 @@
+/* "Till Morning Night" tokens (docs/visual-system.md), shared by the popup and extension pages. */
+:root {
+  --night: #0D0F2E; --surface: #161942; --edge: #282C68; --raised: #1E2256; --input: #12153A;
+  --t1: #F3F2FF; --t2: #B4B6E4; --t3: #8A8EC6;
+  --blue: #4361FF; --blue-top: #5B76FF; --blue-edge: #2A3BC0; --blue-l: #93A5FF;
+  --purple-a: #7E3FF2; --purple-b: #B455F0; --stub: #9B4CF4; --lilac: #C4B5FD;
+  --mint: #5EE9B5; --amber: #FFC94D; --coral: #FF8F78; --ink: #14163A;
+  --display: "Fredoka", "SF Pro Rounded", ui-rounded, system-ui, sans-serif;
+  --body: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--night); color: var(--t1); font: 500 14.5px/1.45 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; line-height: 1.15; }
+button { font: inherit; cursor: pointer; border: 0; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--blue-l); outline-offset: 2px; }
+a { color: var(--blue-l); }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: var(--t3); }
+.dot { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, var(--blue-top), var(--blue)); display: grid; place-items: center; color: #fff; font-size: 12px; }
+.btn { display: block; text-decoration: none; width: 100%; padding: 10px 14px; border-radius: 99px; text-align: center; font: 600 15px var(--display); }
+.btn.primary { background: linear-gradient(180deg, var(--blue-top), var(--blue)); color: #fff; box-shadow: 0 4px 0 var(--blue-edge); }
+.btn.second { background: var(--raised); color: var(--t1); border: 1.5px solid var(--edge); box-shadow: 0 3px 0 var(--edge); }
+.muted { color: var(--t2); }
+.small { font-size: 13px; }
+.ticket { display: flex; align-items: stretch; border-radius: 14px; overflow: hidden; background: linear-gradient(90deg, var(--purple-a), var(--purple-b)); color: #fff; }
+.ticket .main { flex: 1; min-width: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ticket .main b { font: 600 15.5px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket .main span { font-size: 12.5px; opacity: .88; }
+.ticket .stub { border-left: 2px dashed rgba(255,255,255,.6); background: var(--stub); padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 12px; font-weight: 800; min-width: 84px; text-align: center; gap: 4px; }
+.ticket.done { background: linear-gradient(90deg, #3A2E7A, #4B3A8E); }
+.ticket.done .stub { background: #45388A; }
+.ticket .stub button { background: rgba(255,255,255,.18); color: #fff; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

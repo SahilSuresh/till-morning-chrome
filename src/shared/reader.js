@@ -1,0 +1,93 @@
+// Reads checkout pages, on this computer only. The checkout detection and findTotal rules are
+// the Safari extension's (targets/SafariExtension/content.js) so both read baskets the same way.
+// New here: order-confirmation pages (to count real orders) and pay-in-3 offers.
+(function (root) {
+  const TM = (root.TM = root.TM || {});
+
+  const CHECKOUT_PATH = /checkout|basket|\/cart|\/bag|shopping-?bag|payment|order-?summary|place-?order|secure/i;
+  // Off a checkout-looking path, only phrases from a real payment step count. Safari also takes
+  // "buy now", "order summary" and "proceed to checkout", but those sit on product pages and
+  // mini-baskets, and on a desktop screen the card would land where nobody is paying yet.
+  const CHECKOUT_TEXT = /place (your )?order|pay now|complete (your )?purchase|confirm and pay/i;
+  const CONFIRM_PATH = /order-?(confirm|complete|received|success)|thank-?you|checkout\/(success|complete)|\/orders?\/[a-z0-9-]+\/?(confirm|thanks)?/i;
+  const CONFIRM_TEXT = /thank(s| you) for (your|the) (order|purchase)|your order (has been|is) (placed|confirmed|received)|order (number|no\.?|#)\s*[:#]?\s*(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,}|we've received your order|order confirmed/i;
+  // Named providers first: "Pay in 3 with Klarna" should say Klarna. A plain "PayPal" button is
+  // not pay-later, only PayPal's Pay in 3 is.
+  const PAY_LATER = [
+    ['Klarna', /\bklarna\b/i], ['Clearpay', /\bclearpay\b/i], ['Afterpay', /\bafterpay\b/i],
+    ['PayPal Pay in 3', /\bpaypal pay in 3\b/i], ['Laybuy', /\blaybuy\b/i], ['Zilch', /\bzilch\b/i],
+    ['Pay in 3', /\bpay in [34]\b/i],
+  ];
+
+  // ---- Reading the total (same rules as the app's findTotal) ----------------------------------
+  // "£1,234.00" is a thousand pounds, not £1.23: thousands groups first, then "12.50" / "12,50".
+  const NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,5}(?:[.,]\d{1,2})?`;
+  const BARE = String.raw`\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,5}[.,]\d{2}`;
+  const AMOUNT = new RegExp(String.raw`(?:£|GBP\s?|\$|€)\s?(${NUM})(?!\d|,\d)|(?:^|[^\d.,£$€])(${BARE})(?!\d)`, 'g');
+
+  function toNumber(raw) {
+    if (/,\d{3}(?:\D|$)/.test(raw)) return parseFloat(raw.replace(/,/g, ''));
+    return parseFloat(raw.replace(',', '.'));
+  }
+
+  function amounts(line) {
+    const out = [];
+    for (const m of String(line).matchAll(AMOUNT)) {
+      const v = toNumber(m[1] || m[2] || '');
+      if (v > 0) out.push(v);
+    }
+    return out;
+  }
+
+  function findTotal(lines) {
+    const isTotal = /\btotal\b|amount to pay|you pay|to pay/i;
+    const notTotal = /sub-?total|items total|saving|discount|delivery|postage|shipping|vat|tax|before/i;
+    const priceOnly = (l) => amounts(l).length > 0 && l.replace(AMOUNT, '').replace(/[^a-z]/gi, '').length <= 2;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!isTotal.test(l) || notTotal.test(l)) continue;
+      // Struck-through old price first, then the price you pay: take the last.
+      const found = [...amounts(l)];
+      for (let j = i + 1; j < Math.min(lines.length, i + 4) && priceOnly(lines[j]); j++) found.push(...amounts(lines[j]));
+      if (found.length) return found[found.length - 1];
+    }
+    return null; // no fallback on web pages: product grids have too many prices
+  }
+
+  function itemCount(lines) {
+    for (const l of lines) {
+      const m = l.match(/\b(\d{1,2})\s+items?\b/i) || l.match(/\b(?:basket|bag|cart)\s*\((\d{1,2})\)/i);
+      if (m) return parseInt(m[1], 10);
+    }
+    return undefined;
+  }
+
+  const toLines = (text) => String(text).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4000);
+
+  // What kind of page is this? 'confirmation' wins over 'checkout' (thank-you pages repeat the total).
+  function pageKind(url, text) {
+    const u = new URL(url);
+    const where = u.pathname + u.search;
+    const head = String(text).slice(0, 20000);
+    if (CONFIRM_PATH.test(where) && CONFIRM_TEXT.test(head)) return 'confirmation';
+    if (CONFIRM_TEXT.test(head) && /thank/i.test(head.slice(0, 3000))) return 'confirmation';
+    if (CHECKOUT_PATH.test(where) || CHECKOUT_TEXT.test(head)) return 'checkout';
+    return 'other';
+  }
+
+  function payLater(text) {
+    const head = String(text).slice(0, 40000);
+    const hit = PAY_LATER.find(([, re]) => re.test(head));
+    return hit ? hit[0] : null;
+  }
+
+  // One call for the content script: everything the card needs from the page.
+  function readPage(url, text) {
+    const lines = toLines(text);
+    const kind = pageKind(url, text);
+    const total = kind === 'other' ? null : findTotal(lines);
+    return { kind, total: total && total >= 1 ? Math.round(total * 100) / 100 : null, items: itemCount(lines), payLater: payLater(text) };
+  }
+
+  TM.reader = { amounts, findTotal, itemCount, pageKind, payLater, readPage, CHECKOUT_PATH };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

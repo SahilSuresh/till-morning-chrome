@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <section aria-labelledby="wr">
+      <div class="head"><h2 id="wr">Waiting room</h2><span class="muted small" id="count"></span></div>
+      <div class="list" id="list"></div>
+      <p class="muted small empty" id="empty" hidden>Nothing waiting. When you're at a checkout, "Park the basket till morning" puts it here.</p>
+    </section>
+    <a class="btn second" id="all" href="../pages/waiting.html" target="_blank">Open the waiting room</a>
+    <section class="settings" aria-label="Settings">
+      <label class="row"><span>Night lock, 23:00 to 07:00</span><input type="checkbox" id="night"></label>
+      <label class="row"><span>Your pay, £ an hour</span><input type="number" id="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
+    </section>
+    <p class="fine">Everything stays on this computer.</p>
+  </main>
+  <script src="../shared/rules.js"></script>
+  <script src="../shared/store.js"></script>
+  <script src="../shared/ticket.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
