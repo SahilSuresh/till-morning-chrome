@@ -9,6 +9,7 @@
 <body>
   <main class="popup">
     <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <a class="planline" id="planline" href="../pages/plan.html" target="_blank" hidden></a>
     <section class="legit card" aria-labelledby="lg">
       <h2 id="lg">Is this legit?</h2>
       <button class="btn primary" id="legit">Check this page</button>
@@ -32,10 +33,11 @@
       <label class="row"><span>Night lock, 23:00 to 07:00</span><input type="checkbox" id="night"></label>
       <label class="row"><span>Your pay, £ an hour</span><input type="number" id="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
     </section>
-    <p class="fine">Everything is checked on this computer. Only a shop's web address is looked up.</p>
+    <p class="fine">Everything is checked on this computer. Only a shop's web address is looked up.<br><a href="../pages/privacy.html" target="_blank">Privacy</a> · <a href="../pages/plan.html" target="_blank">Your plan</a></p>
   </main>
   <script src="../shared/rules.js"></script>
   <script src="../shared/store.js"></script>
+  <script src="../shared/plan.js"></script>
   <script src="../shared/ticket.js"></script>
   <script src="../shared/ledger.js"></script>
   <script src="popup.js"></script>

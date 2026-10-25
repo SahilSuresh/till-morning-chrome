@@ -15,6 +15,12 @@ with Leave this shop, Show me how to check, or I trust this shop. The toolbar's 
 the same check on whatever page you're on. Results are "High risk", "Worth a closer look" or "No risk
 signals found", never "safe". The engine is the frozen v1 that passed the accuracy test, unchanged.
 
+Installing opens a welcome page and starts a 7-day free week with no card. After it, the pause,
+night lock, budget, counted orders and report need a plan (£3.99 a month or £24.99 a year); the scam
+check, "Is this legit?" and the how-to-check page stay free. When the free week or a plan ends, the
+paid parts switch off straight away and nothing is deleted. A reminder comes 2 days before the free
+week ends, and 7 days before a yearly plan renews.
+
 ## Try it
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
@@ -40,6 +46,11 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | `src/engine/context.js`, `src/engine/data/` | The engine's lists (brands, prices, known retailers, templates, top sites), byte-identical to the test |
 | `src/engine/rdap.js` | Domain age from the registry (RDAP), cached 30 days. Skipped for the top 100,000 sites |
 | `src/pages/check.*` | "Check this shop yourself": what was noticed, five steps, Section 75 |
+| `src/shared/plan.js` | The free week and the plan: who has what, and when the reminders go off |
+| `src/shared/config.js` | The payment service (none yet) and the support email |
+| `src/pages/welcome.*` | Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock |
+| `src/pages/plan.*` | Where the free week stands, the two plans, manage or cancel |
+| `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is |
 
 Differences from the Safari extension, on purpose:
 
@@ -55,6 +66,18 @@ To change the engine, make a v2 and re-run the accuracy test; don't edit v1.
 
 `test/engine.test.js` proves the wrap changes nothing: with `TM_SNAPSHOTS=<round-2 snapshots>` every
 one of the 300 round-2 shops gets the same level, the same signals and the same no-lookup level.
+
+## Payments
+
+Not switched on yet. `TM.config.payments` in `src/shared/config.js` is `null`, so the plan page
+says "Payments open soon" and nothing can be bought; after the free week the paid parts switch off.
+Switching payments on needs the payment service chosen and set up, then `config.payments` set to an
+object with `checkoutUrl(period, userId)` and `manageUrl(userId)`, plus a check of the service that
+writes `paid` into the plan record (`{ active, period, renewsAt, cancelsAt }`). The plan record's
+`userId` is a random ID made on install, not linked to a name or email.
+
+Before the store listing: payments on, the privacy page hosted at a public address, and a support
+email in `config.js`.
 
 ## Tests
 
@@ -73,14 +96,15 @@ Every check runs on this computer. Page text is read in the tab and only the tot
 pay-later provider and shop name reach the extension's own storage. Order numbers are kept only as a
 short tag, to stop a reload counting an order twice.
 
-The scam check makes two kinds of request, and nothing else:
+Three kinds of request leave the computer, and nothing else:
 
 - **The shop's own pages.** To read the shop the way the accuracy test did, it fetches up to 7 pages
   from the shop you're on (home, one product, up to 5 policy pages), without your cookies. These go
   only to that shop.
 - **The registry, for the domain's age.** Only the domain name is sent, to the registry for its ending (found
   through IANA's list, `data.iana.org/rdap/dns.json`). Not the page, not the basket, not your browsing.
+- **The payment service, once payments are on.** Only the random plan ID, to ask whether you've paid.
 
-It doesn't run on the 30 big shops in the manifest. On other shops it runs only after you turn on
+The shop check doesn't run on the 30 big shops in the manifest. On other shops it runs only after you turn on
 "Check every shop's checkout", which asks Chrome for access to all sites; "Is this legit?" works without it,
 on the tab you click it on.

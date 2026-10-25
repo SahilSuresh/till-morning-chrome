@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="dot">☾</span> Till Morning for Chrome</div>
+    <header>
+      <h1>Privacy</h1>
+      <p class="lead">Till Morning runs its checks on your computer. It doesn't send the pages you visit, your baskets or your browsing anywhere. There are no ads, no analytics and no tracking.</p>
+      <p class="fine">Last updated 25 October 2026</p>
+    </header>
+
+    <section class="card" aria-labelledby="h-reads">
+      <h2 id="h-reads">What it reads</h2>
+      <ul class="plain">
+        <li><b>Shop pages, to spot a checkout.</b> On the 30 big shops listed in the extension (and on every shop, if you turn on "Check every shop's checkout"), it looks at each page's text on your computer to see whether it's a checkout or an order confirmation. Other pages are read and forgotten.</li>
+        <li><b>At checkout:</b> the basket total, the number of items and the pay-later provider, if there is one.</li>
+        <li><b>On a thank-you page:</b> the order total and the order number, to count the order once.</li>
+        <li><b>For the shop check:</b> the shop's home page, one product page, the page you're on and up to 5 of its policy pages (contact, returns, delivery, terms). It reads them the way a scam checker would: company details, prices, contact addresses, delivery times, stock wording.</li>
+        <li><b>"Is this legit?":</b> only the tab you press it on, and only when you press it.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-keeps">
+      <h2 id="h-keeps">What it keeps, on this computer only</h2>
+      <table class="data">
+        <tr><th>Counted orders</th><td>Shop, total, number of items, date, pay-later provider and instalment dates. The order number is kept only as a short code that can't be turned back into the number.</td></tr>
+        <tr><th>Waiting room</th><td>Parked baskets: the shop, the checkout link, the total, the number of items and when it's ready.</td></tr>
+        <tr><th>Checkout totals</th><td>The last 50 totals read at checkout, for up to 7 days, so a thank-you page without a total can still be counted.</td></tr>
+        <tr><th>Over-budget checks</th><td>Shop, total, how far over, and whether you parked it, went back or went ahead.</td></tr>
+        <tr><th>Settings</th><td>Your pay, budget, payday, night lock, and shops you said you trust.</td></tr>
+        <tr><th>Shop check</th><td>Registry answers (a domain's registration date and registrar) for 30 days, and countdown timers seen on shop pages for 6 hours, to spot timers that start again.</td></tr>
+        <tr><th>Your plan</th><td>When your free week started, a random ID that isn't linked to your name or email, and whether you have a plan.</td></tr>
+      </table>
+      <p class="muted small">All of it is in Chrome's storage for this extension. Nobody else can see it, including us.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-sends">
+      <h2 id="h-sends">What leaves your computer</h2>
+      <h3>1. Requests to the shop you're on</h3>
+      <p class="muted">The shop check opens up to 7 pages of the shop you're on, in the background, without your cookies or login. These requests only go to that shop, and the shop sees them as visits from your computer.</p>
+      <h3>2. The shop's web address, to the domain registry</h3>
+      <p class="muted">To find out how old a site is, Till Morning sends its domain name (for example <code>example-shop.co.uk</code>) to the registry for that ending, which it finds from IANA's public list (<code>data.iana.org</code>, fetched about once a month, with no shop name in the request). Only the domain is sent: never the page, the basket, or where else you've been. It's skipped for the 100,000 most-visited sites, and each answer is kept for 30 days so the same shop isn't looked up again.</p>
+      <h3>3. Your plan, once payments are switched on</h3>
+      <p class="muted">To know whether you've paid, Till Morning asks the payment service about your random ID. When you choose a plan, you pay on the payment service's own page: it handles your card and email, and Till Morning never sees your card details.</p>
+      <p class="muted">Nothing else. No page contents, baskets, order details or browsing history are ever sent, sold or shared.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-perms">
+      <h2 id="h-perms">Why it asks for each permission</h2>
+      <table class="data">
+        <tr><th>Read and change data on 30 shops</th><td>To show the checkout card and count orders on those shops.</td></tr>
+        <tr><th>All websites (optional)</th><td>Only if you turn on "Check every shop's checkout": the shop check has to read shops it doesn't know. You can turn it off in the toolbar pop-up.</td></tr>
+        <tr><th>Active tab, scripting</th><td>For "Is this legit?" to read the tab you press it on.</td></tr>
+        <tr><th>Storage</th><td>To keep the things listed above on your computer.</td></tr>
+        <tr><th>Alarms, notifications</th><td>To bring a parked basket back when it's ready, and for the free-week and renewal reminders.</td></tr>
+      </table>
+    </section>
+
+    <section class="card" aria-labelledby="h-delete" id="deletebox">
+      <h2 id="h-delete">Deleting it</h2>
+      <p class="muted">Removing Till Morning from Chrome deletes everything it kept. To start fresh without removing it, delete everything here: counted orders, the waiting room, settings and caches. Your free-week dates and plan stay, so payments keep working.</p>
+      <button class="btn danger inline" id="wipe" hidden>Delete everything</button>
+      <p class="status" id="wiped" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="h-contact">
+      <h2 id="h-contact">Questions</h2>
+      <p class="muted" id="contact">Use the support tab on Till Morning's Chrome Web Store page.</p>
+    </section>
+  </main>
+  <script src="../shared/config.js"></script>
+  <script src="privacy.js"></script>
+</body>
+</html>

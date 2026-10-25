@@ -296,3 +296,84 @@ test('the report adds it up, and "Sent it back" takes an order off the limit', a
   }
   await popup.close();
 });
+
+test('installing opens the welcome page, and the free week starts with no card', async () => {
+  const isWelcome = (p) => p.url().endsWith('/src/pages/welcome.html');
+  const welcome = context.pages().find(isWelcome) || (await context.waitForEvent('page', { predicate: isWelcome, timeout: 10000 }));
+  await welcome.waitForLoadState();
+  assert.match(await welcome.textContent('h1'), /Till Morning checks your checkout/);
+  assert.match(await welcome.textContent('main'), /No card, so there's nothing to cancel\. After that, the pause, budget and spending report are £3\.99 a month or £24\.99 a year\./);
+  const rec = await storage('plan');
+  assert.ok(rec.trialStart > Date.now() - 10 * 60000, 'the free week started at install');
+  assert.match(rec.userId, /^[0-9a-f-]{36}$/);
+  const alarms = await worker.evaluate(() => chrome.alarms.getAll().then((a) => a.map((x) => x.name).sort()));
+  assert.deepEqual(alarms.filter((n) => n.startsWith('plan:')), ['plan:trial-end', 'plan:trial-remind']);
+
+  // The set-up form saves as you go.
+  await setStorage({ settings: {} });
+  await welcome.reload();
+  await welcome.fill('#setup input[name="monthly"]', '250');
+  await welcome.press('#setup input[name="monthly"]', 'Tab');
+  await welcome.waitForFunction(() => document.getElementById('saved').textContent === 'Saved.');
+  assert.equal((await storage('settings')).budget.monthly, 250);
+  if (SHOTS) await welcome.screenshot({ path: path.join(SHOTS, 'welcome.png'), fullPage: true });
+  await welcome.close();
+  await setStorage({ settings: { nightLock: { on: false } } });
+});
+
+test('the plan page and pop-up show the free week; payments are not open yet', async () => {
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => !document.getElementById('planline').hidden);
+  assert.match(await popup.textContent('#planline'), /Free week, day 1 of 7\. See plans/);
+  await popup.close();
+
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extId}/src/pages/plan.html`);
+  await page.waitForFunction(() => document.getElementById('now').textContent.startsWith('Free week'));
+  assert.match(await page.textContent('#nowmore'), /No card was taken, so nothing will be charged\./);
+  assert.equal(await page.textContent('#py'), '£24.99 a year');
+  assert.equal(await page.textContent('#pm'), '£3.99 a month');
+  assert.equal(await page.isDisabled('#buy'), true);
+  assert.equal(await page.textContent('#buy'), 'Payments open soon');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'plan.png'), fullPage: true });
+  await page.close();
+
+  const privacy = await context.newPage();
+  await privacy.goto(`chrome-extension://${extId}/src/pages/privacy.html`);
+  assert.equal(await privacy.isVisible('#wipe'), true);
+  assert.match(await privacy.textContent('main'), /Only the domain is sent/);
+  if (SHOTS) await privacy.screenshot({ path: path.join(SHOTS, 'privacy.png'), fullPage: true });
+  await privacy.close();
+});
+
+test('after the free week, the big shops show no pause card and orders are not counted; the log is kept', async () => {
+  const before = await storage('plan');
+  const orders = (await storage('orders')) || [];
+  await setStorage({ plan: { ...before, trialStart: Date.now() - 8 * 86400000 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(shop('www.asos.com', '/checkout'));
+    await page.waitForTimeout(3500);
+    assert.equal(await card(page), null, 'no card on a big shop');
+    await page.goto(shop('www.asos.com', '/checkout/confirmation'));
+    await page.waitForTimeout(3500);
+    assert.equal(await card(page), null, 'no counted card');
+    assert.equal(((await storage('orders')) || []).length, orders.length);
+    await page.close();
+
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+    await popup.waitForFunction(() => !document.getElementById('planline').hidden);
+    assert.match(await popup.textContent('#planline'), /The pause is off\. The scam check is still on\./);
+    await popup.close();
+
+    const plan = await context.newPage();
+    await plan.goto(`chrome-extension://${extId}/src/pages/plan.html`);
+    await plan.waitForFunction(() => document.getElementById('now').textContent === 'Your free week has ended');
+    assert.match(await plan.textContent('#nowmore'), /Your log and settings are kept\. The scam check is still on, free\./);
+    await plan.close();
+  } finally {
+    await setStorage({ plan: before });
+  }
+});

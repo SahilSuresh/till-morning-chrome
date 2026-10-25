@@ -7,13 +7,14 @@ const { ROOT } = require('./load');
 const { fakeChrome, clock, fakeFetch } = require('./fake-chrome');
 
 const tick = () => new Promise((r) => setImmediate(r));
+const plain = (x) => JSON.parse(JSON.stringify(x));
 
 function startWorker(at, seed = {}, rdapAnswers = {}) {
   const chrome = fakeChrome();
   Object.assign(chrome._data, structuredClone(seed));
   const time = clock(at);
   const fetch = fakeFetch(ROOT, rdapAnswers);
-  const context = vm.createContext({ console, URL, setTimeout, clearTimeout, setImmediate, Intl, structuredClone, chrome, fetch, AbortController, Date: time.Date });
+  const context = vm.createContext({ console, URL, setTimeout, clearTimeout, setImmediate, Intl, structuredClone, crypto, chrome, fetch, AbortController, Date: time.Date });
   context.globalThis = context;
   context.self = context;
   context.importScripts = (...files) => {
@@ -299,4 +300,107 @@ test('registry answers: date and registrar', () => {
   const r = context.TM.rdap.parse(registered(9), 'rdap.centralnic.com');
   assert.equal(r.registrar, 'Example Registrar Ltd');
   assert.ok(r.registered);
+});
+
+// ---- The free week -------------------------------------------------------------------------------
+const DAY = 24 * 3600 * 1000;
+
+test('installing starts the free week, sets its reminders and opens the welcome page', async () => {
+  const { chrome } = startWorker(at(25, 20));
+  chrome.runtime.onInstalled.fire({ reason: 'install' });
+  await tick(); await tick(); await tick();
+  const rec = chrome._data.plan;
+  assert.equal(rec.trialStart, at(25, 20).getTime());
+  assert.match(rec.userId, /^[0-9a-f-]{36}$/);
+  assert.equal(chrome._alarms.get('plan:trial-remind').scheduledTime, at(30, 20).getTime());
+  assert.equal(chrome._alarms.get('plan:trial-end').scheduledTime, at(25, 20).getTime() + 7 * DAY);
+  assert.deepEqual(chrome._tabs.map((t) => t.url), ['chrome-extension://test/src/pages/welcome.html']);
+  // An update keeps the free week where it was and opens nothing.
+  const before = rec.trialStart;
+  chrome.runtime.onInstalled.fire({ reason: 'update' });
+  await tick(); await tick();
+  assert.equal(chrome._data.plan.trialStart, before);
+  assert.equal(chrome._tabs.length, 1);
+});
+
+test('during the free week everything works; after it the pause and order counting stop, and nothing is deleted', async () => {
+  const start = at(18, 9).getTime();
+  const seed = { plan: { trialStart: start, userId: 'u1', paid: null }, orders: [{ id: 'o1', host: 'asos.com', total: 20, at: at(20, 12).getTime(), status: 'counted', source: 'page' }] };
+  let { chrome } = startWorker(at(24, 21), seed);
+  assert.equal((await chrome.send({ type: 'checkout', ...basket })).locked, undefined);
+  assert.equal((await chrome.send({ type: 'plan' })).day, 7);
+
+  ({ chrome } = startWorker(at(25, 21), seed));
+  const p = await chrome.send({ type: 'plan' });
+  assert.equal(p.kind, 'ended');
+  assert.equal(p.payments, false);
+  assert.deepEqual(plain(await chrome.send({ type: 'checkout', ...basket })), { locked: true });
+  assert.equal(chrome._data.seen, undefined, 'nothing logged at checkout');
+  assert.equal((await chrome.send({ type: 'park', ...basket })).ok, false);
+  assert.equal((await chrome.send({ type: 'remind', ...basket })).ok, false);
+  assert.deepEqual(plain(await chrome.send({ type: 'order', host: 'asos.com', total: 40 })), { ok: false, reason: 'locked' });
+  assert.equal(chrome._data.orders.length, 1, 'the log is kept');
+  // The shop check is free: it still answers.
+  assert.equal((await chrome.send({ type: 'trust', domain: 'example.co.uk' })).ok, true);
+});
+
+test('a paid plan unlocks after the free week', async () => {
+  const seed = { plan: { trialStart: at(1, 9).getTime(), userId: 'u1', paid: { active: true, period: 'monthly', renewsAt: at(30, 9).getTime() } } };
+  const { chrome } = startWorker(at(25, 21), seed);
+  assert.equal((await chrome.send({ type: 'checkout', ...basket })).locked, undefined);
+  assert.equal((await chrome.send({ type: 'plan' })).kind, 'paid');
+});
+
+test('reminder notifications say no card was taken, and only fire when still true', async () => {
+  const seed = { plan: { trialStart: at(20, 9).getTime(), userId: 'u1', paid: null } };
+  let { chrome, time } = startWorker(at(25, 9), seed);
+  chrome.alarms.onAlarm.fire({ name: 'plan:trial-remind' });
+  await tick(); await tick();
+  const note = chrome._notes.get('plan:trial-remind');
+  assert.equal(note.title, 'Your free week ends in 2 days');
+  assert.match(note.message, /No card was taken, so nothing will be charged/);
+  // Bought a plan before the end: no "has ended" notice.
+  chrome._data.plan.paid = { active: true, period: 'monthly' };
+  time.set(at(27, 9));
+  chrome.alarms.onAlarm.fire({ name: 'plan:trial-end' });
+  await tick(); await tick();
+  assert.equal(chrome._notes.has('plan:trial-end'), false);
+  // Clicking a plan notice opens the plan page.
+  chrome.notifications.onClicked.fire('plan:trial-remind');
+  await tick();
+  assert.equal(chrome._tabs.at(-1).url, 'chrome-extension://test/src/pages/plan.html');
+});
+
+test('a yearly plan gets a reminder 7 days before it renews', async () => {
+  const seed = { plan: { trialStart: at(1, 9).getTime(), userId: 'u1', paid: { active: true, period: 'yearly', renewsAt: new Date(2027, 9, 28, 9).getTime() } } };
+  const { chrome } = startWorker(at(25, 21), seed);
+  chrome.runtime.onStartup.fire();
+  await tick(); await tick(); await tick();
+  assert.equal(chrome._alarms.get('plan:renew').scheduledTime, new Date(2027, 9, 21, 9).getTime());
+  chrome.alarms.onAlarm.fire({ name: 'plan:renew' });
+  await tick(); await tick();
+  const note = chrome._notes.get('plan:renew');
+  assert.equal(note.title, 'Your yearly plan renews in 7 days');
+  assert.match(note.message, /^£24\.99 on Thu 28 Oct\. To cancel, open the plan page: it's one click\.$/);
+});
+
+test('until payments are set up, nobody can buy', async () => {
+  const { chrome } = startWorker(at(25, 21));
+  assert.deepEqual(plain(await chrome.send({ type: 'buy', period: 'yearly' })), { ok: false, reason: 'not-open' });
+  assert.deepEqual(plain(await chrome.send({ type: 'manage' })), { ok: false, reason: 'not-open' });
+  assert.equal(chrome._tabs.length, 0);
+});
+
+test('"Delete everything" clears the log, baskets and settings, keeps the plan record', async () => {
+  const seed = {
+    plan: { trialStart: at(20, 9).getTime(), userId: 'u1', paid: null },
+    orders: [{ id: 'o1' }], parked: [{ id: 'p1', kind: 'park', status: 'waiting', readyAt: at(26, 8).getTime() }],
+    settings: { wage: 20 }, rdapCache: { 'x.com': {} },
+  };
+  const { chrome } = startWorker(at(25, 21), seed);
+  await chrome.alarms.create('park:p1', { when: at(26, 8).getTime() });
+  await chrome.alarms.create('plan:trial-end', { when: at(27, 9).getTime() });
+  assert.equal((await chrome.send({ type: 'deleteData' })).ok, true);
+  assert.deepEqual(Object.keys(chrome._data), ['plan']);
+  assert.deepEqual([...chrome._alarms.keys()], ['plan:trial-end']);
 });

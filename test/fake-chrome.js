@@ -20,12 +20,14 @@ function fakeChrome() {
           return Object.fromEntries(ks.filter((k) => k in data).map((k) => [k, structuredClone(data[k])]));
         },
         set: async (items) => { Object.assign(data, structuredClone(items)); },
+        clear: async () => { for (const k of Object.keys(data)) delete data[k]; },
       },
       onChanged: listeners('storage'),
     },
     alarms: {
       create: async (name, info) => { chrome._alarms.set(name, { name, scheduledTime: info.when }); },
       getAll: async () => [...chrome._alarms.values()],
+      clear: async (name) => chrome._alarms.delete(name),
       onAlarm: listeners('alarm'),
     },
     notifications: {

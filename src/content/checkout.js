@@ -1,7 +1,8 @@
 // Till Morning for Chrome: the cards on shop pages (from the Safari extension's content.js).
 // At checkout it reads the basket total from the page, on this computer only, and offers to park
 // the basket till morning, or says plainly when the basket is over budget. On a thank-you page it
-// counts the order. Each card shows once per page.
+// counts the order. Each card shows once per page. After the free week, without a plan, only the
+// free shop check runs.
 (() => {
   if (window.top !== window || window.__tillMorning) return;
   window.__tillMorning = true;
@@ -197,6 +198,10 @@
     shown = true;
     markSeen('checkout');
     const w = (await ask({ type: 'checkout', price: total, items, host, payLater })) || {};
+    if (w.locked) {
+      if (checkable()) freeCheck();
+      return;
+    }
     const m = w.meter;
     const over = w.over;
     const what = `${host} basket${items ? `, ${rules.items(items)}` : ''}`;
@@ -309,6 +314,30 @@
     if (row) row.outerHTML = checkRow(r);
   }
 
+  // The free shop check, after the free week without a plan: a small card that checks the shop.
+  // A warning stays until you choose; a clean result goes away on its own.
+  async function freeCheck() {
+    const c = mount('', { label: 'Till Morning shop check', modal: false });
+    c.render('<div class="check pulse">Checking this shop…</div>', 'shop check');
+    const r = await shopCheck();
+    if (!c.isOpen()) return r && r.ok && r.level === 'high' ? showScam(r) : undefined;
+    if (!r || !r.ok || r.level === 'trusted') return c.close();
+    if (r.level === 'high') {
+      c.render(scamCard(r), 'shop check');
+      c.on(scamActions(r, c));
+      c.shadow.querySelector('.main').focus({ preventScroll: true });
+      return;
+    }
+    c.render(`${checkRow(r)}<button class="link" data-act="plans">The pause is off. See plans</button>`, 'shop check');
+    c.on({ ...scamActions(r, c), plans: () => ask({ type: 'openPlan' }) });
+    if (r.level !== 'look') {
+      let touched = false;
+      c.card.addEventListener('pointerenter', () => { touched = true; });
+      c.card.addEventListener('focusin', () => { touched = true; });
+      setTimeout(() => { if (!touched) c.close(); }, 10000);
+    }
+  }
+
   // The warning on its own, when the checkout card was closed before the check finished.
   function showScam(r) {
     const c = mount(scamCard(r), { label: 'Till Morning shop check' });
@@ -325,7 +354,7 @@
     const r = await ask({ type: 'order', host, total, items, payLater, ref: ref ? ledger.tag(`${host}:${ref}`) : null });
     if (!r) return;
     if (!r.ok) {
-      if (r.reason === 'already-counted') { shown = true; markSeen('order'); }
+      if (r.reason === 'already-counted' || r.reason === 'locked') { shown = true; markSeen('order'); }
       return; // no total yet: try again when the page changes
     }
     shown = true;

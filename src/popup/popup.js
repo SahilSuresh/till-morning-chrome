@@ -1,5 +1,16 @@
 // Toolbar pop-up: the waiting room at a glance, plus the two settings people change most.
-const { store, ticket, ledger, rules } = globalThis.TM;
+const { store, ticket, ledger, rules, plan } = globalThis.TM;
+
+// The free week, or a nudge when the pause is off. Nothing shows on a paid plan.
+async function renderPlan() {
+  const p = plan.status(await store.planRecord());
+  const line = document.getElementById('planline');
+  line.hidden = p.kind === 'paid';
+  line.classList.toggle('off', p.kind === 'ended');
+  line.innerHTML = p.kind === 'trial'
+    ? `<b>Free week, day ${p.day} of ${p.of}.</b> See plans`
+    : '<b>The pause is off.</b> The scam check is still on. See plans';
+}
 
 // The month so far: spent, the budget if there is one, and what's left.
 async function renderMeter(s) {
@@ -30,6 +41,7 @@ async function render() {
   document.getElementById('list').innerHTML = list.slice(0, 3).map((p) => ticket.ticket(p)).join('');
   document.getElementById('empty').hidden = list.length > 0;
   const s = await store.settings();
+  renderPlan();
   renderMeter(s);
   document.getElementById('night').checked = s.nightLock.on;
   document.getElementById('wage').value = s.wage;

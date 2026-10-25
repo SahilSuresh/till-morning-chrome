@@ -1,12 +1,13 @@
 // Till Morning service worker: answers the checkout card, keeps the waiting room and the spending
-// log, and brings parked baskets back with a notification when they're ready. All changes to stored
-// lists happen here, one at a time. Nothing here uses the network.
+// log, brings parked baskets back with a notification when they're ready, runs the shop check and
+// keeps the free week. All changes to stored lists happen here, one at a time. The only network
+// request made from here is the registry lookup of a shop's domain (rdap.js).
 importScripts(
-  '/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js',
+  '/src/shared/config.js', '/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js', '/src/shared/plan.js',
   '/src/engine/scamcheck.js', '/src/engine/context.js', '/src/engine/rdap.js',
 );
 
-const { rules, store, ledger, scam, scamContext, rdap } = self.TM;
+const { config, rules, store, ledger, plan, scam, scamContext, rdap } = self.TM;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const HOUR = 3600 * 1000;
@@ -39,6 +40,9 @@ async function meter(now = new Date()) {
 // with the wait, the month so far, and whether this basket is over the budget.
 async function checkout({ price, items, host, payLater }) {
   const now = Date.now();
+  // After the free week, without a plan: no pause and nothing logged. The card only runs the free
+  // shop check.
+  if (!(await unlocked())) return { locked: true };
   if (typeof price === 'number') {
     await store.add('seen', { host, total: price, items: items ?? null, payLater: payLater || null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
   }
@@ -53,6 +57,7 @@ async function moment({ host, total, by, outcome }) {
 }
 
 async function park({ price, items, host, url, what }) {
+  if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const s = await store.settings();
   const now = new Date();
   const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
@@ -65,6 +70,7 @@ async function park({ price, items, host, url, what }) {
 }
 
 async function remind({ price, items, host, url, what }) {
+  if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const now = Date.now();
   const entry = await store.addParked({
     id: newId(), kind: 'remind', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
@@ -80,6 +86,7 @@ async function remind({ price, items, host, url, what }) {
 // checkout in the last two hours. The same order (by its number, or same shop and total within ten
 // minutes) is only counted once.
 async function order({ host, total, items, payLater, ref }) {
+  if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const now = Date.now();
   let amount = typeof total === 'number' ? total : null;
   let pay = payLater || null;
@@ -138,6 +145,8 @@ async function timerCheck(domain, pages) {
   const now = Date.now();
   const { timers = {} } = await chrome.storage.local.get('timers');
   const prev = timers[key];
+  // Readings are only useful for 6 hours, so older ones are dropped (the privacy page says so).
+  for (const k of Object.keys(timers)) if (now - timers[k].at > 6 * HOUR) delete timers[k];
   timers[key] = { t: page.timer, at: now };
   const keys = Object.keys(timers);
   if (keys.length > 300) delete timers[keys[0]];
@@ -217,6 +226,69 @@ async function syncAllSites() {
 chrome.permissions.onAdded.addListener(() => syncAllSites());
 chrome.permissions.onRemoved.addListener(() => syncAllSites());
 
+// ---- The free week and the plan ------------------------------------------------------------------
+// The free week starts when Till Morning is installed and needs no card. When it ends without a
+// plan, the pause and the budget switch off straight away; the log and settings are kept, and the
+// scam check carries on. (Payments are set in config.js; until then nothing can be bought.)
+
+const unlocked = async () => plan.status(await store.planRecord()).unlocked;
+const planPage = () => chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/plan.html') });
+
+async function ensurePlan() {
+  let rec = await store.planRecord();
+  if (!(rec.trialStart > 0)) rec = await store.savePlan({ trialStart: Date.now(), userId: rec.userId || crypto.randomUUID(), paid: rec.paid || null });
+  for (const r of plan.reminders(rec)) await chrome.alarms.create(r.name, { when: r.when });
+  return rec;
+}
+
+async function planNotice(name) {
+  const rec = await store.planRecord();
+  const st = plan.status(rec);
+  const notice = {
+    'plan:trial-remind': st.kind === 'trial' && {
+      title: 'Your free week ends in 2 days',
+      message: 'No card was taken, so nothing will be charged. Pick a plan to keep the pause. The scam check stays free.',
+    },
+    'plan:trial-end': st.kind === 'ended' && {
+      title: 'Your free week has ended',
+      message: 'The pause and budget are off, and your log is kept. The scam check stays on, free.',
+    },
+    'plan:renew': st.kind === 'paid' && st.renewsAt && {
+      title: 'Your yearly plan renews in 7 days',
+      message: `${rules.pounds(plan.PRICES.yearly)} on ${ledger.dayLabel(st.renewsAt)}. To cancel, open the plan page: it's one click.`,
+    },
+  }[name];
+  if (!notice) return;
+  await chrome.notifications.create(name, { type: 'basic', iconUrl: '/icons/icon-128.png', ...notice });
+}
+
+async function planInfo() {
+  const rec = await ensurePlan();
+  return { ok: true, ...plan.status(rec), prices: plan.PRICES, payments: !!config.payments };
+}
+
+// Choosing a plan and managing it happen on the payment service's own page.
+async function buy({ period }) {
+  if (!config.payments) return { ok: false, reason: 'not-open' };
+  if (!plan.PRICES[period]) return { ok: false, reason: 'no-such-plan' };
+  const rec = await ensurePlan();
+  await chrome.tabs.create({ url: config.payments.checkoutUrl(period, rec.userId) });
+  return { ok: true };
+}
+async function manage() {
+  if (!config.payments) return { ok: false, reason: 'not-open' };
+  const rec = await ensurePlan();
+  await chrome.tabs.create({ url: config.payments.manageUrl(rec.userId) });
+  return { ok: true };
+}
+
+// "Delete everything" on the privacy page: the log, baskets, settings, caches and their alarms.
+async function deleteData() {
+  await store.wipe();
+  for (const a of await chrome.alarms.getAll()) if (!a.name.startsWith('plan:')) await chrome.alarms.clear(a.name);
+  return { ok: true };
+}
+
 // ---- Ready: bring the basket back ---------------------------------------------------------------
 
 async function ready(id) {
@@ -239,6 +311,7 @@ async function ready(id) {
 chrome.alarms.onAlarm.addListener((alarm) => {
   const [, id] = alarm.name.split(':');
   if (/^(park|remind):/.test(alarm.name)) ready(id);
+  else if (alarm.name.startsWith('plan:')) planNotice(alarm.name);
 });
 
 async function openBasket(id) {
@@ -255,6 +328,7 @@ chrome.notifications.onButtonClicked.addListener((nid, button) => {
   (button === 0 ? openBasket(id) : letGo(id)).then(() => chrome.notifications.clear(nid));
 });
 chrome.notifications.onClicked.addListener((nid) => {
+  if (nid.startsWith('plan:')) { planPage(); chrome.notifications.clear(nid); return; }
   if (!nid.startsWith('tm:')) return;
   chrome.tabs.create({ url: chrome.runtime.getURL(`src/pages/waiting.html#${nid.slice(3)}`) });
   chrome.notifications.clear(nid);
@@ -276,6 +350,11 @@ const handlers = {
   leave,
   howto,
   allSites: syncAllSites,
+  plan: planInfo,
+  openPlan: () => planPage().then(() => ({ ok: true })),
+  buy,
+  manage,
+  deleteData,
   open: ({ id }) => openBasket(id).then(() => ({ ok: true })),
   letGo: ({ id }) => letGo(id).then(() => ({ ok: true })),
 };
@@ -297,5 +376,11 @@ async function restoreAlarms() {
     else if (!existing.has(name)) chrome.alarms.create(name, { when: p.readyAt });
   }
 }
-chrome.runtime.onStartup.addListener(() => { restoreAlarms(); syncAllSites(); });
-chrome.runtime.onInstalled.addListener(() => { restoreAlarms(); syncAllSites(); });
+chrome.runtime.onStartup.addListener(() => { restoreAlarms(); syncAllSites(); ensurePlan(); });
+chrome.runtime.onInstalled.addListener((details) => {
+  restoreAlarms();
+  syncAllSites();
+  ensurePlan();
+  // First install: the welcome page explains the free week and asks about checking every shop.
+  if (details && details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/welcome.html') });
+});

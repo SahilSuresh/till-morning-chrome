@@ -90,5 +90,24 @@
     return out.result;
   });
 
-  TM.store = { DEFAULT_SETTINGS, settings, saveSettings, parked, addParked, updateParked, removeParked, list, add, update, edit };
+  // The free week and the plan (see plan.js).
+  async function planRecord() {
+    const { plan } = await get('plan');
+    return plan && typeof plan === 'object' ? plan : {};
+  }
+  const savePlan = inTurn(async (patch) => {
+    const next = { ...(await planRecord()), ...patch };
+    await set({ plan: next });
+    return next;
+  });
+
+  // "Delete everything": the log, baskets, settings and caches go. The plan record stays, so the
+  // free week can't start over and a paid plan keeps working.
+  const wipe = inTurn(async () => {
+    const { plan } = await get('plan');
+    await chrome.storage.local.clear();
+    if (plan) await set({ plan });
+  });
+
+  TM.store = { DEFAULT_SETTINGS, settings, saveSettings, parked, addParked, updateParked, removeParked, list, add, update, edit, planRecord, savePlan, wipe };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

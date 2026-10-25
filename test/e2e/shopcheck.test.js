@@ -254,3 +254,31 @@ test('"Is this legit?" checks the page you are on', async () => {
   await popup.close();
   await page.close();
 });
+
+test('after the free week, the shop check still runs on its own, free', async () => {
+  const before = await storage('plan');
+  await worker.evaluate((p) => chrome.storage.local.set({ plan: { ...p, trialStart: Date.now() - 8 * 86400000 } }), before);
+  try {
+    const page = await context.newPage();
+    await page.goto(shop('www.trainer-outlet-uk.com', '/checkouts/c1'));
+    const c = await cardMatching(page, /Hold on\. This shop shows \d+ risk signals\./);
+    assert.doesNotMatch(c.text, /Park/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'free-scam-card.png') });
+    await c.done();
+    await page.close();
+
+    const real = await context.newPage();
+    await real.goto(shop('www.oakandpine-home.co.uk', '/checkouts/c1'));
+    const r = await cardMatching(real, /No risk signals found on this shop\./);
+    assert.match(r.text, /The pause is off\. See plans/);
+    assert.doesNotMatch(r.text, /You're at checkout|Park/);
+    if (SHOTS) await real.screenshot({ path: path.join(SHOTS, 'free-real-shop.png') });
+    await r.done();
+    // A clean result goes away on its own after 10 seconds.
+    await real.waitForTimeout(11000);
+    assert.equal(await card(real), null);
+    await real.close();
+  } finally {
+    await worker.evaluate((p) => chrome.storage.local.set({ plan: p }), before);
+  }
+});
