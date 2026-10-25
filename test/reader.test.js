@@ -61,6 +61,16 @@ test('names the pay-later provider', () => {
 
 test('readPage gives the card what it needs', () => {
   const page = reader.readPage('https://www.asos.com/checkout', 'Checkout\nBag (2)\nSubtotal £80.00\nDelivery £6.50\nTotal\n£86.50\nPay in 3 with Klarna\nPlace order');
-  assert.deepEqual({ ...page }, { kind: 'checkout', total: 86.5, items: 2, payLater: 'Klarna' });
+  assert.deepEqual({ ...page }, { kind: 'checkout', total: 86.5, items: 2, payLater: 'Klarna', ref: null });
   assert.equal(reader.readPage('https://www.asos.com/men', 'Total £5.00').total, null);
+});
+
+test('finds the order number on a thank-you page, and only there', () => {
+  const thanks = 'Thank you for your order\nOrder number: 10045678\nTotal £86.50\nPaid with Klarna';
+  const page = reader.readPage('https://www.asos.com/checkout/confirmation', thanks);
+  assert.equal(page.kind, 'confirmation');
+  assert.equal(page.ref, '10045678');
+  assert.equal(page.total, 86.5);
+  assert.equal(reader.orderRef('Your order reference is AB-12345.'), 'AB-12345');
+  assert.equal(reader.orderRef('Enter your order number below'), null);
 });

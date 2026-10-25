@@ -81,13 +81,26 @@
     return hit ? hit[0] : null;
   }
 
+  // The order number on a thank-you page, so a reload doesn't count the order twice. It never
+  // leaves the tab: the content script keeps only a tag of it.
+  function orderRef(text) {
+    const m = String(text).slice(0, 20000).match(/order (?:number|no\.?|#|reference|ref\.?)\s*(?:is)?\s*[:#]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9-]{4,})/i);
+    return m ? m[1].toUpperCase() : null;
+  }
+
   // One call for the content script: everything the card needs from the page.
   function readPage(url, text) {
     const lines = toLines(text);
     const kind = pageKind(url, text);
     const total = kind === 'other' ? null : findTotal(lines);
-    return { kind, total: total && total >= 1 ? Math.round(total * 100) / 100 : null, items: itemCount(lines), payLater: payLater(text) };
+    return {
+      kind,
+      total: total && total >= 1 ? Math.round(total * 100) / 100 : null,
+      items: itemCount(lines),
+      payLater: payLater(text),
+      ref: kind === 'confirmation' ? orderRef(text) : null,
+    };
   }
 
-  TM.reader = { amounts, findTotal, itemCount, pageKind, payLater, readPage, CHECKOUT_PATH };
+  TM.reader = { amounts, findTotal, itemCount, pageKind, payLater, orderRef, readPage, CHECKOUT_PATH, CONFIRM_PATH };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

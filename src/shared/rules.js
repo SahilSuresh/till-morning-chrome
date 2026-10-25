@@ -68,8 +68,13 @@
     return duration((price / (wage > 0 ? wage : 12)) * HOUR);
   }
 
+  // £5, £86.50, £1,234. Pence only when there are some.
   function money(v) {
-    return Number.isInteger(v) ? `£${v}` : `£${v.toFixed(2)}`;
+    return Number.isInteger(v) ? `£${v.toLocaleString('en-GB')}` : pounds(v);
+  }
+  // Always with pence, for rows of figures: £35.00.
+  function pounds(v) {
+    return `£${Number(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
   // Night lock: 23:00–07:00 by default, as in the iPhone app.
@@ -80,5 +85,5 @@
 
   const items = (n) => `${n} item${n === 1 ? '' : 's'}`;
 
-  TM.rules = { wait, next8am, duration, readyLabel, workTime, money, isNight, items };
+  TM.rules = { wait, next8am, duration, readyLabel, workTime, money, pounds, isNight, items };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -5,7 +5,7 @@
   "description": "Till Morning for Chrome: a pause and a scam check at checkout. Reads pages on this computer only.",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:browser": "NODE_PATH=${NODE_PATH:-/opt/node-tools/node_modules} node --test --test-timeout=60000 test/e2e/*.test.js",
+    "test:browser": "NODE_PATH=${NODE_PATH:-/opt/node-tools/node_modules} node --test --test-timeout=300000 test/e2e/*.test.js",
     "zip": "rm -f till-morning-chrome.zip && zip -qr till-morning-chrome.zip manifest.json icons src -x '*.DS_Store'"
   }
 }

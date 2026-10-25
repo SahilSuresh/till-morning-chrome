@@ -1,10 +1,14 @@
-// Till Morning service worker: answers the checkout card, keeps the waiting room, and brings
-// parked baskets back with a notification when they're ready. Nothing here uses the network.
-importScripts('/src/shared/rules.js', '/src/shared/store.js');
+// Till Morning service worker: answers the checkout card, keeps the waiting room and the spending
+// log, and brings parked baskets back with a notification when they're ready. All changes to stored
+// lists happen here, one at a time. Nothing here uses the network.
+importScripts('/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js');
 
-const { rules, store } = self.TM;
+const { rules, store, ledger } = self.TM;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const HOUR = 3600 * 1000;
+
+// ---- The checkout card ------------------------------------------------------------------------
 
 async function answerWait({ price }) {
   const s = await store.settings();
@@ -18,6 +22,31 @@ async function answerWait({ price }) {
     night: s.nightLock.on && rules.isNight(now, s.nightLock.from, s.nightLock.to),
     nightEnds: `${String(s.nightLock.to).padStart(2, '0')}:00`,
   };
+}
+
+// Where the month stands: spent so far, the budget, what's left.
+async function meter(now = new Date()) {
+  const s = await store.settings();
+  const month = ledger.month(now, s.budget.payday);
+  const spent = ledger.spent(await store.list('orders'), month);
+  return { month: month.name, label: month.label, resets: ledger.resets(month), spent, budget: s.budget };
+}
+
+// At checkout: note the total (it doesn't count until the order goes through), then answer the card
+// with the wait, the month so far, and whether this basket is over the budget.
+async function checkout({ price, items, host, payLater }) {
+  const now = Date.now();
+  if (typeof price === 'number') {
+    await store.add('seen', { host, total: price, items: items ?? null, payLater: payLater || null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
+  }
+  const [wait, m] = await Promise.all([answerWait({ price }), meter(new Date(now))]);
+  return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent) };
+}
+
+// What happened at an over-budget check: parked, back to the basket, or "Yes, I'm sure".
+async function moment({ host, total, by, outcome }) {
+  await store.add('moments', { id: newId(), host, total, by, outcome, at: Date.now() });
+  return { ok: true };
 }
 
 async function park({ price, items, host, url, what }) {
@@ -42,7 +71,60 @@ async function remind({ price, items, host, url, what }) {
   return { ok: true, id: entry.id, ready: rules.readyLabel(new Date(entry.readyAt)) };
 }
 
-// ---- Ready: bring the basket back -------------------------------------------------------------
+// ---- Counted orders -----------------------------------------------------------------------------
+
+// A thank-you page: count the order. If the page shows no total, use the total read at this shop's
+// checkout in the last two hours. The same order (by its number, or same shop and total within ten
+// minutes) is only counted once.
+async function order({ host, total, items, payLater, ref }) {
+  const now = Date.now();
+  let amount = typeof total === 'number' ? total : null;
+  let pay = payLater || null;
+  if (amount === null) {
+    const seen = (await store.list('seen')).filter((x) => x.host === host && now - x.at < 2 * HOUR).pop();
+    if (!seen) return { ok: false, reason: 'no-total' };
+    amount = seen.total;
+    pay = pay || seen.payLater;
+  }
+  const entry = {
+    id: newId(), host, total: amount, items: items ?? null, at: now, status: 'counted', source: 'page',
+    payLater: pay, plan: pay ? ledger.plan(amount, pay, now) : null, ref: ref || null,
+  };
+  const dupe = await store.edit('orders', (orders) => {
+    const d = orders.find((o) => o.host === host && o.source === 'page' &&
+      (ref ? o.ref === ref : !o.ref && o.total === amount && now - o.at < 10 * 60 * 1000));
+    return d ? { result: d } : { list: [...orders, entry], result: null };
+  });
+  if (dupe) return { ok: false, reason: 'already-counted', id: dupe.id };
+  return { ok: true, order: entry, ...(await counted(now)) };
+}
+
+async function counted(now) {
+  const m = await meter(new Date(now));
+  return { meter: m, stillToPay: ledger.stillToPay(await store.list('orders'), now) };
+}
+
+// Fixes from the counted card and the report: "Not an order", "Sent it back", or undo either.
+async function fixOrder({ id, status }) {
+  if (!['counted', 'returned', 'not-order'].includes(status)) return { ok: false };
+  const entry = await store.update('orders', id, { status, returnedAt: status === 'returned' ? Date.now() : null });
+  return { ok: !!entry };
+}
+
+// "Add an order": something bought on the phone or in a shop the extension doesn't read.
+async function addOrder({ host, total, at, payLater }) {
+  const amount = Math.round(Number(total) * 100) / 100;
+  if (!(amount > 0) || !String(host || '').trim()) return { ok: false };
+  const when = Number(at) || Date.now();
+  const pay = ledger.PLANS[payLater] ? payLater : null;
+  const entry = await store.add('orders', {
+    id: newId(), host: String(host).trim().slice(0, 60), total: amount, items: null, at: when, status: 'counted', source: 'manual',
+    payLater: pay, plan: pay ? ledger.plan(amount, pay, when) : null, ref: null,
+  });
+  return { ok: true, order: entry };
+}
+
+// ---- Ready: bring the basket back ---------------------------------------------------------------
 
 async function ready(id) {
   const entry = await store.updateParked(id, { status: 'ready' });
@@ -85,11 +167,17 @@ chrome.notifications.onClicked.addListener((nid) => {
   chrome.notifications.clear(nid);
 });
 
-// Messages from the checkout card and the waiting room page. Status changes live here only.
+// Messages from the cards and the extension's pages.
 const handlers = {
   wait: answerWait,
+  checkout,
+  moment,
   park,
   remind,
+  order,
+  fixOrder,
+  addOrder,
+  meter: () => meter(),
   open: ({ id }) => openBasket(id).then(() => ({ ok: true })),
   letGo: ({ id }) => letGo(id).then(() => ({ ok: true })),
 };

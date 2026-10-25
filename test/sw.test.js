@@ -121,3 +121,81 @@ test('unknown messages are left alone', async () => {
   const { chrome } = startWorker(at(25, 14));
   assert.equal(await chrome.send({ type: 'nope' }), undefined);
 });
+
+// ---- Spending ---------------------------------------------------------------------------------------
+
+const withBudget = (budget) => ({ settings: { budget } });
+
+test('checkout notes the total without counting it, and says when it is over budget', async () => {
+  const { chrome } = startWorker(at(25, 14), withBudget({ monthly: 150, payday: 28 }));
+  await chrome.send({ type: 'addOrder', host: 'next.co.uk', total: 120, at: at(20, 12).getTime() });
+  const r = await chrome.send({ type: 'checkout', price: 35, items: 1, host: 'boohoo.com' });
+  assert.deepEqual({ ...r.over }, { kind: 'monthly', by: 5, left: 30 });
+  assert.equal(r.meter.month, 'October');
+  assert.equal(r.meter.spent, 120);
+  assert.equal(r.waits, '4 h');
+  assert.equal(chrome._data.seen.length, 1);
+  assert.equal(chrome._data.orders.length, 1, 'a checkout is not an order');
+});
+
+test('no budget, no over-budget card', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  const r = await chrome.send({ type: 'checkout', price: 500, host: 'currys.co.uk' });
+  assert.equal(r.over, null);
+});
+
+test('a thank-you page counts the order once, with pay-later in full', async () => {
+  const { chrome } = startWorker(at(24, 21, 14), withBudget({ monthly: 150, payday: 28 }));
+  const r = await chrome.send({ type: 'order', host: 'asos.com', total: 86.5, items: 2, payLater: 'Klarna', ref: 'tag1' });
+  assert.equal(r.ok, true);
+  assert.equal(r.meter.spent, 86.5);
+  assert.deepEqual([...r.order.plan.map((i) => i.amount)], [28.84, 28.83, 28.83]);
+  assert.deepEqual({ ...r.stillToPay }, { amount: 57.66, plans: 1 });
+  const again = await chrome.send({ type: 'order', host: 'asos.com', total: 86.5, items: 2, payLater: 'Klarna', ref: 'tag1' });
+  assert.equal(again.reason, 'already-counted');
+  assert.equal(chrome._data.orders.length, 1);
+});
+
+test('two thank-you messages at once still count one order', async () => {
+  const { chrome } = startWorker(at(24, 21));
+  const msg = { type: 'order', host: 'zara.com', total: 49.99 };
+  const [a, b] = await Promise.all([chrome.send(msg), chrome.send(msg)]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
+  assert.equal(chrome._data.orders.length, 1);
+});
+
+test('a thank-you page with no total uses the total read at checkout', async () => {
+  const { chrome, time } = startWorker(at(25, 14));
+  await chrome.send({ type: 'checkout', price: 24.8, host: 'deliveroo.co.uk', payLater: null });
+  time.set(at(25, 14, 20));
+  const r = await chrome.send({ type: 'order', host: 'deliveroo.co.uk', total: null });
+  assert.equal(r.ok, true);
+  assert.equal(r.order.total, 24.8);
+  const none = await chrome.send({ type: 'order', host: 'argos.co.uk', total: null });
+  assert.equal(none.reason, 'no-total');
+});
+
+test('"Sent it back" and "Not an order" take an order off the limit; undo puts it back', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  const { order } = await chrome.send({ type: 'order', host: 'zara.com', total: 49.99 });
+  await chrome.send({ type: 'fixOrder', id: order.id, status: 'returned' });
+  assert.equal((await chrome.send({ type: 'meter' })).spent, 0);
+  assert.ok(chrome._data.orders[0].returnedAt);
+  await chrome.send({ type: 'fixOrder', id: order.id, status: 'counted' });
+  assert.equal((await chrome.send({ type: 'meter' })).spent, 49.99);
+  assert.equal((await chrome.send({ type: 'fixOrder', id: order.id, status: 'deleted' })).ok, false);
+});
+
+test('"Add an order" checks what it is given', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  assert.equal((await chrome.send({ type: 'addOrder', host: 'boots.com', total: '20.70', payLater: 'Laybuy' })).order.plan.length, 6);
+  assert.equal((await chrome.send({ type: 'addOrder', host: '', total: 5 })).ok, false);
+  assert.equal((await chrome.send({ type: 'addOrder', host: 'x', total: -5 })).ok, false);
+  assert.equal((await chrome.send({ type: 'addOrder', host: 'x', total: 5, payLater: 'Bogus' })).order.payLater, null);
+});
+
+test('over-budget moments are kept for the report', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  await chrome.send({ type: 'moment', host: 'boohoo.com', total: 35, by: 5, outcome: 'parked' });
+  assert.equal(chrome._data.moments[0].outcome, 'parked');
+});

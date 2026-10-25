@@ -31,3 +31,10 @@ a { color: var(--blue-l); }
 .ticket.done .stub { background: #45388A; }
 .ticket .stub button { background: rgba(255,255,255,.18); color: #fff; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Budget meter, shared by the pop-up and the report. */
+.bar { height: 8px; border-radius: 99px; background: #2A2F72; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--blue-l); border-radius: 99px; }
+.bar.full i { background: var(--amber); }
+.card { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 18px; padding: 14px 16px; }
+input[type="number"], input[type="text"], input[type="date"], select {
+  background: var(--input); color: var(--t1); border: 1.5px solid var(--edge); border-radius: 10px; padding: 7px 9px; font: inherit; }

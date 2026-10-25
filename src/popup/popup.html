@@ -9,6 +9,13 @@
 <body>
   <main class="popup">
     <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <section class="meter card" aria-labelledby="mname">
+      <div class="head"><h2 id="mname">This month</h2><span class="muted small" id="mlabel"></span></div>
+      <div class="spent"><b id="mspent">£0</b> <span class="muted small" id="mof"></span></div>
+      <div class="bar" id="mbarwrap" hidden><i id="mbar"></i></div>
+      <div class="muted small" id="mleft"></div>
+      <a class="small" id="report" href="../pages/report.html" target="_blank">Spending report</a>
+    </section>
     <section aria-labelledby="wr">
       <div class="head"><h2 id="wr">Waiting room</h2><span class="muted small" id="count"></span></div>
       <div class="list" id="list"></div>
@@ -24,6 +31,7 @@
   <script src="../shared/rules.js"></script>
   <script src="../shared/store.js"></script>
   <script src="../shared/ticket.js"></script>
+  <script src="../shared/ledger.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

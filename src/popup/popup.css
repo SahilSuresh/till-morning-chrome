@@ -8,3 +8,5 @@ body { width: 340px; }
 .row input[type="number"] { width: 72px; background: var(--input); color: var(--t1); border: 1.5px solid var(--edge); border-radius: 10px; padding: 5px 8px; font: inherit; }
 .row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); }
 .fine { margin: 0; font-size: 12px; color: var(--t3); text-align: center; }
+.meter { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+.meter .spent b { font: 600 24px var(--display); }

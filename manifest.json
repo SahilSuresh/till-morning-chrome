@@ -96,6 +96,7 @@
       "js": [
         "src/shared/rules.js",
         "src/shared/reader.js",
+        "src/shared/ledger.js",
         "src/content/checkout.js"
       ],
       "run_at": "document_idle"

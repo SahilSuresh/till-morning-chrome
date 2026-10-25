@@ -1,5 +1,5 @@
-// Loads the unpacked extension into Chromium and visits fixture shops. asos.com is pointed at a
-// local server, so nothing goes to the real shop.
+// Loads the unpacked extension into Chromium and visits fixture shops. asos.com and boohoo.com are
+// pointed at a local server, so nothing goes to the real shops.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const EXT = path.join(__dirname, '..', '..');
 const FIX = path.join(__dirname, '..', 'fixtures');
 const SHOTS = process.env.TM_SHOTS || '';
-const pages = { '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html' };
+const pages = { '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html', '/basket': 'basket.html', '/checkout/confirmation': 'thanks.html' };
 
 let server, port, context, worker, extId;
 
@@ -31,7 +31,7 @@ test.before(async () => {
     args: [
       `--disable-extensions-except=${EXT}`,
       `--load-extension=${EXT}`,
-      '--host-resolver-rules=MAP *.asos.com 127.0.0.1',
+      '--host-resolver-rules=MAP *.asos.com 127.0.0.1, MAP *.boohoo.com 127.0.0.1',
       '--no-proxy-server',
     ],
   });
@@ -198,4 +198,101 @@ test('single-page shops: the card appears when the checkout loads late', async (
   assert.match(c.text, /1 item, £24\./);
   await c.done();
   await page.close();
+});
+
+// ---- Spending -----------------------------------------------------------------------------------
+
+test('over budget: the card says by how much, parks first, and lets you through after a minute', { timeout: 120000 }, async () => {
+  await setStorage({
+    settings: { nightLock: { on: false }, budget: { monthly: 150, perOrder: null, payday: 28 } },
+    orders: [{ id: 'seed', host: 'next.co.uk', total: 120, at: Date.now() - 3600e3, status: 'counted', source: 'manual', plan: null }],
+    moments: [],
+  });
+  const page = await context.newPage();
+  await page.goto(shop('uk.boohoo.com', '/basket'));
+  const c = await waitForCard(page);
+  assert.ok(c, 'card did not appear');
+  assert.match(c.text, /Till Morning · boohoo\.com/);
+  assert.match(c.text, /This basket is £5 over your budget/);
+  assert.match(c.text, /This basket £35\.00/);
+  assert.match(c.text, /Budget left £30\.00/);
+  assert.match(c.text, /£120 of £150 spent £5 over/);
+  assert.match(c.text, /Park it till morning Back to my basket Yes, I'm sure \(60-second wait\)/);
+  assert.match(c.text, /It only counts once the order goes through/);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'over-budget.png') });
+
+  await c.click('[data-act="sure"]');
+  await page.waitForTimeout(61500);
+  const after = await card(page);
+  assert.match(after.text, /Carry on to checkout/);
+  await after.click('[data-act="through"]');
+  await page.waitForTimeout(300);
+  assert.equal(await card(page), null);
+  const moments = await storage('moments');
+  assert.equal(moments.length, 1);
+  assert.equal(moments[0].outcome, 'sure');
+  assert.equal((await storage('orders')).length, 1, 'checkout alone does not count');
+  await after.done(); await c.done();
+  await page.close();
+});
+
+test('the thank-you page counts the order once, Klarna in full, with what is still to pay', async () => {
+  const page = await context.newPage();
+  await page.goto(shop('www.asos.com', '/checkout/confirmation'));
+  const c = await waitForCard(page);
+  assert.ok(c, 'counted card did not appear');
+  assert.match(c.text, /✓ £86\.50 counted for \w+/);
+  assert.match(c.text, /budget £206\.50 of £150/);
+  assert.match(c.text, /£56\.50 over/);
+  assert.match(c.text, /Paid with Klarna \. The whole £86\.50 counts now\./);
+  assert.match(c.text, /£28\.84 today £28\.83 \w{3} \d+ \w{3} £28\.83/);
+  assert.match(c.text, /Still to pay later: £57\.66 across 1 plan/);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'counted.png') });
+  await c.done();
+
+  await page.reload();
+  await page.waitForTimeout(2500);
+  assert.equal(await card(page), null, 'no second card after a reload');
+  const orders = await storage('orders');
+  assert.equal(orders.length, 2);
+  assert.doesNotMatch(JSON.stringify(orders), /10045678/, 'the order number itself is not kept');
+  await page.close();
+});
+
+test('the report adds it up, and "Sent it back" takes an order off the limit', async () => {
+  const room = await context.newPage();
+  await room.goto(`chrome-extension://${extId}/src/pages/report.html`);
+  await room.waitForSelector('.order');
+  assert.equal(await room.textContent('#total'), '£206.50');
+  assert.match(await room.textContent('#left'), /£56\.50 over · resets on payday/);
+  assert.match(await room.textContent('#types'), /Fashion£206\.50/);
+  assert.match(await room.textContent('#facts'), /Over budget at checkout1 time · parked 0, went ahead 1/);
+  assert.match(await room.textContent('#facts'), /Still to pay later£57\.66 · 1 plan/);
+  if (SHOTS) {
+    await room.setViewportSize({ width: 760, height: 1250 });
+    await room.screenshot({ path: path.join(SHOTS, 'report.png'), fullPage: true });
+  }
+  const asos = (await storage('orders')).find((o) => o.host === 'asos.com');
+  await room.click(`button[data-act="returned"][data-id="${asos.id}"]`);
+  await room.waitForSelector('.order.back');
+  assert.equal(await room.textContent('#total'), '£120.00');
+  assert.match(await room.textContent('#facts'), /Sent back1 order · £86\.50/);
+
+  // Budget edits save straight away.
+  await room.fill('#budgetform input[name="monthly"]', '300');
+  await room.press('#budgetform input[name="monthly"]', 'Tab');
+  await room.waitForFunction(() => document.getElementById('saved').textContent === 'Saved.');
+  assert.equal((await storage('settings')).budget.monthly, 300);
+  await room.close();
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => document.getElementById('mspent').textContent === '£120');
+  assert.match(await popup.textContent('#mof'), /of £300/);
+  assert.match(await popup.textContent('#mleft'), /£180 left/);
+  if (SHOTS) {
+    await popup.setViewportSize({ width: 360, height: 600 });
+    await popup.screenshot({ path: path.join(SHOTS, 'popup.png') });
+  }
+  await popup.close();
 });
