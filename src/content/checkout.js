@@ -257,6 +257,8 @@
       ask({ type: 'moment', host, total, by: over.by, outcome: o });
     };
     const checking = checkable();
+    // The shop check looks the shop's address up at its registry, so "nothing is sent" stops being true.
+    if (checking) html = html.replace('Nothing is sent anywhere.', "Only the shop's web address is looked up.");
     const pending = checking ? '<div class="check pulse" data-check>Checking this shop…</div>' : '';
     const withCheck = (row) => html.replace('</h2>', `</h2>${row}`);
     const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back') });

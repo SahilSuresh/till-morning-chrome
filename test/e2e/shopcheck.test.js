@@ -211,6 +211,8 @@ test('a real-looking UK shop: no warning, and the card says what it found', asyn
   const c = await cardMatching(page, /No risk signals found on this shop\./);
   assert.match(c.text, /You're at checkout/);
   assert.match(c.text, /That isn't a guarantee\./);
+  assert.match(c.text, /Only the shop's web address is looked up\./);
+  assert.doesNotMatch(c.text, /Nothing is sent anywhere/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'real-shop-card.png') });
   await c.done();
   await page.close();
