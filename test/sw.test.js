@@ -158,6 +158,22 @@ test('a thank-you page counts the order once, with pay-later in full', async () 
   const again = await chrome.send({ type: 'order', host: 'asos.com', total: 86.5, items: 2, payLater: 'Klarna', ref: 'tag1' });
   assert.equal(again.reason, 'already-counted');
   assert.equal(chrome._data.orders.length, 1);
+  // "I paid in full": the plan goes, the order still counts.
+  assert.equal((await chrome.send({ type: 'fixOrder', id: r.order.id, full: true })).ok, true);
+  assert.equal(chrome._data.orders[0].plan, null);
+  assert.equal((await chrome.send({ type: 'meter' })).spent, 86.5);
+});
+
+test("Klarna offered at checkout doesn't make the order pay-later", async () => {
+  const { chrome, time } = startWorker(at(25, 14));
+  // An old version kept what the checkout offered; it no longer carries over to the order.
+  chrome._data.seen = [{ host: 'jdsports.co.uk', total: 27, items: 2, payLater: 'Klarna', at: at(25, 14).getTime() }];
+  time.set(at(25, 14, 20));
+  const r = await chrome.send({ type: 'order', host: 'jdsports.co.uk', total: null });
+  assert.equal(r.order.total, 27);
+  assert.equal(r.order.payLater, null);
+  assert.equal(r.order.plan, null);
+  assert.equal((await chrome.send({ type: 'order', host: 'x.co.uk', total: 5, payLater: 'Bogus' })).order.payLater, null);
 });
 
 test('two thank-you messages at once still count one order', async () => {
@@ -170,7 +186,7 @@ test('two thank-you messages at once still count one order', async () => {
 
 test('a thank-you page with no total uses the total read at checkout', async () => {
   const { chrome, time } = startWorker(at(25, 14));
-  await chrome.send({ type: 'checkout', price: 24.8, host: 'deliveroo.co.uk', payLater: null });
+  await chrome.send({ type: 'checkout', price: 24.8, host: 'deliveroo.co.uk' });
   time.set(at(25, 14, 20));
   const r = await chrome.send({ type: 'order', host: 'deliveroo.co.uk', total: null });
   assert.equal(r.ok, true);

@@ -58,17 +58,36 @@ test('an order-tracking page is not an order confirmation', () => {
   assert.equal(reader.pageKind('https://www.argos.co.uk/orders/track', 'Track your order\nEnter your order number below'), 'other');
 });
 
-test('names the pay-later provider', () => {
-  assert.equal(reader.payLater('Pay in 3 with Klarna. No fees.'), 'Klarna');
-  assert.equal(reader.payLater('4 payments with Clearpay'), 'Clearpay');
-  assert.equal(reader.payLater('PayPal Pay in 3'), 'PayPal Pay in 3');
-  assert.equal(reader.payLater('Pay with PayPal'), null);
-  assert.equal(reader.payLater('Card ending 4242'), null);
+test('names the pay-later services a checkout offers', () => {
+  assert.deepEqual([...reader.offered('Pay in 3 with Klarna. No fees.')], ['Klarna']);
+  assert.deepEqual([...reader.offered('4 payments with Clearpay')], ['Clearpay']);
+  assert.deepEqual([...reader.offered('PayPal Pay in 3')], ['PayPal Pay in 3']);
+  assert.deepEqual([...reader.offered('PayPal\nKlarna\nClearpay')], ['Klarna', 'Clearpay']);
+  assert.deepEqual([...reader.offered('Pay with PayPal')], []);
+  assert.deepEqual([...reader.offered('Card ending 4242')], []);
+});
+
+test('an order is pay-later only when its page says it was paid that way', () => {
+  assert.equal(reader.payLater('Thank you for your order\nPaid with Klarna. Pay in 3 interest-free payments.'), 'Klarna');
+  assert.equal(reader.payLater('Payment method\nClearpay\n4 payments of £10.00'), 'Clearpay');
+  assert.equal(reader.payLater('Payment\nPayPal Pay in 3'), 'PayPal Pay in 3');
+  assert.equal(reader.payLater('Payment details\nVisa ending 4242'), null);
+  // The ways to pay in the footer, an express button, an advert: not how this order was paid.
+  assert.equal(reader.payLater('Payment methods\nVisa\nMastercard\nPayPal\nKlarna\nClearpay'), null);
+  assert.equal(reader.payLater('Payment\nVisa ending 4242\nWe accept\nKlarna'), null);
+  assert.equal(reader.payLater('Continue with Klarna'), null);
+  assert.equal(reader.payLater('Pay in 3 interest-free payments of £9.00 with Klarna. Learn more'), null);
+  // The real JD, boohoo and PrettyLittleThing pages from the reader test.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const f of ['jd-basket.txt', 'jd-checkout.txt', 'boohoo-basket.txt', 'boohoo-checkout.txt', 'plt-basket.txt', 'plt-checkout.txt']) {
+    assert.equal(reader.payLater(fs.readFileSync(path.join(__dirname, 'fixtures', 'shops', 'text', f), 'utf8')), null, f);
+  }
 });
 
 test('readPage gives the card what it needs', () => {
   const page = reader.readPage('https://www.asos.com/checkout', 'Checkout\nBag (2)\nSubtotal £80.00\nDelivery £6.50\nTotal\n£86.50\nPay in 3 with Klarna\nPlace order');
-  assert.deepEqual({ ...page }, { kind: 'checkout', total: 86.5, items: 2, payLater: 'Klarna', ref: null });
+  assert.deepEqual({ ...page, offers: [...page.offers] }, { kind: 'checkout', total: 86.5, items: 2, payLater: null, offers: ['Klarna'], ref: null });
   assert.equal(reader.readPage('https://www.asos.com/men', 'Total £5.00').total, null);
 });
 

@@ -88,10 +88,36 @@
     return 'other';
   }
 
-  function payLater(text) {
+  // At checkout: the pay-later services the page offers ("Klarna", "Clearpay"), for a note that
+  // says what happens if you use one. Offered isn't chosen: the card says "if".
+  function offered(text) {
     const head = String(text).slice(0, 40000);
-    const hit = PAY_LATER.find(([, re]) => re.test(head));
-    return hit ? hit[0] : null;
+    const names = PAY_LATER.filter(([, re]) => re.test(head)).map(([name]) => name);
+    // "PayPal Pay in 3" also matches the plain "Pay in 3".
+    return names.length > 1 ? names.filter((n) => n !== 'Pay in 3') : names;
+  }
+
+  // On an order page: the pay-later service this order was paid with, or null. Shops list Klarna
+  // and Clearpay among the ways to pay (footers, "Continue with Klarna" buttons, "3 interest-free
+  // payments" adverts), so a name alone says nothing. It counts on a line that says "Paid with",
+  // or under a "Payment method" line when it isn't one of a list of ways to pay. A miss only loses
+  // the "still to pay" dates (the whole price counts either way); a wrong hit would invent them.
+  const PAID_WITH = /\bpaid (with|by|using|via)\b/i;
+  const PAYMENT_LINE = /\bpayment (method|type|details)\b|^payment:?$|\bpaying (with|by)\b|\b(first|next|remaining) (payment|instal?ment)s?\b|\binstal?ment plan\b/i;
+  const ON_OFFER = /we accept|ways to pay|continue with|check ?out with|express|or pay with|learn more|find out more|interest[- ]free|available|eligible/i;
+  const METHOD = /\b(visa|mastercard|maestro|amex|american express|paypal|apple pay|google pay|klarna|clearpay|afterpay|laybuy|zilch|gift card)\b/gi;
+  function payLater(text) {
+    const ls = toLines(String(text).slice(0, 40000));
+    for (let i = 0; i < ls.length; i++) {
+      const hit = PAY_LATER.find(([, re]) => re.test(ls[i]));
+      if (!hit) continue;
+      if (PAID_WITH.test(ls[i])) return hit[0];
+      const around = ls.slice(Math.max(0, i - 2), i + 3).join('\n');
+      if (ON_OFFER.test(around)) continue;
+      if (new Set((around.match(METHOD) || []).map((m) => m.toLowerCase())).size > 1) continue;
+      if (ls.slice(Math.max(0, i - 2), i + 1).some((l) => PAYMENT_LINE.test(l))) return hit[0];
+    }
+    return null;
   }
 
   // The order number on a thank-you page, so a reload doesn't count the order twice. It never
@@ -110,10 +136,11 @@
       kind,
       total: total && total >= 1 ? Math.round(total * 100) / 100 : null,
       items: itemCount(lines),
-      payLater: payLater(text),
+      payLater: kind === 'confirmation' ? payLater(text) : null,
+      offers: kind === 'checkout' ? offered(text) : [],
       ref: kind === 'confirmation' ? orderRef(text) : null,
     };
   }
 
-  TM.reader = { amounts, findTotal, itemCount, pageKind, payLater, orderRef, readPage, CHECKOUT_PATH, CONFIRM_PATH };
+  TM.reader = { amounts, findTotal, itemCount, pageKind, payLater, offered, orderRef, readPage, CHECKOUT_PATH, CONFIRM_PATH };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

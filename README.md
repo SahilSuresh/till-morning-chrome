@@ -40,7 +40,7 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | File | What it does |
 | --- | --- |
 | `src/shared/rules.js` | The wait rule, same as the iPhone app and Safari (`TmRules`): 1 h per £10, 1 h up to £20, ×2 in sale week, never ready 22:00 to 08:00 |
-| `src/shared/reader.js` | Reads the page: checkout or order confirmation, the total, item count, pay-in-3 |
+| `src/shared/reader.js` | Reads the page: checkout or order confirmation, the total, item count, and pay-later (offered at checkout; used, only when the order page says "Paid with" or names it under "Payment method") |
 | `src/content/checkout.js` | The checkout card (closed shadow DOM, so shop styles can't touch it) |
 | `src/background/sw.js` | Service worker: waiting room, alarms, notifications. All status changes happen here |
 | `src/shared/ledger.js` | Budget months (payday to payday), counted orders, pay-later plans, take one out to fit, no-buy month, the report |
@@ -110,6 +110,22 @@ too short for slow shops (now 12), and Shopify's one-page checkout total ("Total
 not found. With the fixes: 260 of 264 matched, and 0.4.1 also answers "Couldn't read this shop yet"
 on a bot-check page instead of scoring it. Write-up and per-shop results are in
 the project files (`chrome-extension/live-check/`).
+
+## Reader test on the big shops (26 Oct 2026)
+
+Version 0.5.0 was run on the 30 shops from a US datacenter IP (no UK IP was available): only 7 let it
+put two things in a basket (boohoo, PrettyLittleThing, Primark, JD, Selfridges, M&S, Lookfantastic).
+It never showed a wrong total or a wrong line. Fixed in 0.5.1: "Total (excluding delivery)" on its
+own line or in brackets, baskets whose lines each sit in their own wrapper, the brand read as the
+product's name, names that start with a number, and the confirmation addresses of JD, Nike, Shein
+and Temu. With the fixes the total is right on 6 of 7 (Lookfantastic shows only a subtotal before
+sign-in, so no card) and the lines and "Take one out to fit" on all 6. Also in 0.5.1: a pay-later
+service only counts when the order page says it was used (the shops list Klarna and Clearpay among the
+ways to pay, which used to mark every order there as pay-later), the counted card has "I paid in full",
+and the ring on another page only goes round a line with a Remove button or a quantity, never a
+"Recently viewed" tile. 15 shops' confirmation addresses are still unknown. Results are in the
+project files (`chrome-extension/reader-test/`); cut-down copies of the six baskets are test
+fixtures (`test/fixtures/shops/`).
 
 ## Tests
 

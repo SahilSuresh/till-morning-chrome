@@ -97,7 +97,7 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   assert.match(c.text, /2 items, £86\.50\. That's about 7 h 13 min of your work\./);
   assert.match(c.text, /It waits/);
   assert.match(c.text, /£87: 9 h/);
-  assert.match(c.text, /Klarna still counts: the whole £86\.50 is spent now\./);
+  assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);
   assert.match(c.text, /Park the basket till morning/);
   assert.match(c.text, /Nothing is sent anywhere/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'checkout-card.png') });
@@ -249,6 +249,7 @@ test('the thank-you page counts the order once, Klarna in full, with what is sti
   assert.match(c.text, /Paid with Klarna \. The whole £86\.50 counts now\./);
   assert.match(c.text, /£28\.84 today £28\.83 \w{3} \d+ \w{3} £28\.83/);
   assert.match(c.text, /Still to pay later: £57\.66 across 1 plan/);
+  assert.match(c.text, /I paid in full, not with Klarna/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'counted.png') });
   await c.done();
 

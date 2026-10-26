@@ -269,10 +269,16 @@
   }
 
   // The same line on another page of the shop (the basket after "Back to my basket"), by its name.
+  // The line with this name on another page of the same shop (back in the basket), or null. Only
+  // a line that's certainly in the basket (a Remove button or a quantity next to it): a "Recently
+  // viewed" tile of the same thing must never get the ring. Two lines of that name at different
+  // prices (two sizes) give null too, since the card named one price.
   function find(doc, name) {
     const want = clean(name).toLowerCase();
-    const lines = read(doc) || candidates(doc);
-    return (lines || []).find((l) => clean(l.name).toLowerCase() === want) || null;
+    const hits = candidates(doc).filter((l) => l.sure && clean(l.name).toLowerCase() === want);
+    if (!hits.length || hits.some((l) => Math.abs(l.value / l.qty - hits[0].value / hits[0].qty) > 0.01)) return null;
+    const l = hits[0];
+    return { el: l.el, name: l.name, qty: l.qty, price: l.value };
   }
 
   TM.lines = { read, highlight, unhighlight, find };

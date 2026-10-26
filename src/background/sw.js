@@ -39,13 +39,13 @@ async function meter(now = new Date()) {
 
 // At checkout: note the total (it doesn't count until the order goes through), then answer the card
 // with the wait, the month so far, and whether this basket is over the budget.
-async function checkout({ price, items, host, payLater }) {
+async function checkout({ price, items, host }) {
   const now = Date.now();
   // After the free week, without a plan: no pause and nothing logged. The card only runs the free
   // shop check.
   if (!(await unlocked())) return { locked: true };
   if (typeof price === 'number') {
-    await store.add('seen', { host, total: price, items: items ?? null, payLater: payLater || null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
+    await store.add('seen', { host, total: price, items: items ?? null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
   }
   const [wait, m, s] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings()]);
   return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent), noBuy: noBuyAt(s.noBuy, host, now) };
@@ -140,8 +140,9 @@ async function order({ host, total, items, payLater, ref }) {
     const seen = (await store.list('seen')).filter((x) => x.host === host && now - x.at < 2 * HOUR).pop();
     if (!seen) return { ok: false, reason: 'no-total' };
     amount = seen.total;
-    pay = pay || seen.payLater;
   }
+  // Pay-later only when the order page says so: a checkout only shows what's on offer.
+  if (pay && !ledger.PLANS[pay]) pay = null;
   const entry = {
     id: newId(), host, total: amount, items: items ?? null, at: now, status: 'counted', source: 'page',
     payLater: pay, plan: pay ? ledger.plan(amount, pay, now) : null, ref: ref || null,
@@ -161,7 +162,9 @@ async function counted(now) {
 }
 
 // Fixes from the counted card and the report: "Not an order", "Sent it back", or undo either.
-async function fixOrder({ id, status }) {
+// "Paid in full" takes a pay-later plan off an order the page misread.
+async function fixOrder({ id, status, full }) {
+  if (full) return { ok: !!(await store.update('orders', id, { payLater: null, plan: null })) };
   if (!['counted', 'returned', 'not-order'].includes(status)) return { ok: false };
   const entry = await store.update('orders', id, { status, returnedAt: status === 'returned' ? Date.now() : null });
   return { ok: !!entry };

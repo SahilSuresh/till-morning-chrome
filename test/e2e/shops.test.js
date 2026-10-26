@@ -84,3 +84,38 @@ test("a total the lines don't add up to still gives nothing", async () => {
   assert.equal(await readLines('boohoo-basket.html', { total: 40, items: 2 }), null);
   assert.equal(await readLines('selfridges-basket.html', { total: 17, items: 3 }), null);
 });
+
+// "Back to my basket": the card named a line on one page, and the ring finds it on another.
+async function findEach(file, opts, extra = '') {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.goto(`http://127.0.0.1:${port}/${file}`);
+  for (const f of ['src/shared/reader.js', 'src/shared/ledger.js', 'src/content/lines.js']) await page.addScriptTag({ path: path.join(ROOT, f) });
+  const out = await page.evaluate(([o, html]) => {
+    const L = globalThis.TM.lines;
+    const lines = L.read(document, o);
+    if (html) document.body.insertAdjacentHTML('beforeend', html);
+    return lines.map((l) => { const f = L.find(document, l.name); return [l.name, !!f && f.el === l.el]; });
+  }, [opts, extra]);
+  await page.close();
+  return out;
+}
+
+test('the ring finds the named line again on every saved basket', async () => {
+  for (const [file, total, items] of [['jd-basket.html', 27, 2], ['boohoo-basket.html', 7.99, 2], ['plt-basket.html', 10.29, 2],
+    ['selfridges-basket.html', 17, 2], ['ms-basket.html', 17.5, 2], ['primark-basket.html', 17, 2]]) {
+    for (const [name, same] of await findEach(file, { total, items })) assert.ok(same, `${file}: ${name}`);
+  }
+});
+
+test('a "Recently viewed" tile of the same thing never gets the ring', async () => {
+  // The same product under the basket, as a tile with a picture and a price but no Remove button.
+  const tile = '<section><h2>Recently viewed</h2><div><a href="/p/1"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="120" height="120" alt="Chunky Gold Hair Cuff"></a><a href="/p/1">Chunky Gold Hair Cuff</a><span>£2.40</span></div><div><a href="/p/2"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="120" height="120" alt="x"></a><a href="/p/2">Something else</a><span>£9.00</span></div></section>';
+  const res = await findEach('boohoo-basket.html', { total: 7.99, items: 2 }, tile);
+  for (const [name, same] of res) assert.ok(same, name);
+  // With the basket emptied, the tile alone gives nothing.
+  const page = await browser.newPage();
+  await page.setContent(`<main>${tile}</main>`);
+  for (const f of ['src/shared/reader.js', 'src/shared/ledger.js', 'src/content/lines.js']) await page.addScriptTag({ path: path.join(ROOT, f) });
+  assert.equal(await page.evaluate(() => globalThis.TM.lines.find(document, 'Chunky Gold Hair Cuff')), null);
+  await page.close();
+});

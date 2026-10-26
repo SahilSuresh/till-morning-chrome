@@ -202,10 +202,10 @@
   // ---- At checkout ---------------------------------------------------------------------------------
   let shown = false;
 
-  async function showCheckout({ total, items, payLater }) {
+  async function showCheckout({ total, items, offers = [] }) {
     shown = true;
     markSeen('checkout');
-    const w = (await ask({ type: 'checkout', price: total, items, host, payLater })) || {};
+    const w = (await ask({ type: 'checkout', price: total, items, host })) || {};
     if (w.locked) {
       if (checkable()) freeCheck();
       return;
@@ -215,7 +215,9 @@
     const what = `${host} basket${items ? `, ${rules.items(items)}` : ''}`;
     const work = w.work ? ` That's about ${w.work} of your work.` : '';
     const nightLine = w.night ? ` Night lock is on until ${esc(w.nightEnds)}.` : '';
-    const later = payLater ? `<div class="note">${esc(payLater)} still counts: the whole ${money(total)} is spent now.</div>` : '';
+    // The shop offers pay-later; nobody has chosen it yet, so the note says "if".
+    const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
+    const later = offers.length ? `<div class="note">If you ${esc(how)}, the whole ${money(total)} still counts as spent now.</div>` : '';
     const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
 
     // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
@@ -467,12 +469,17 @@
       ${meterHtml}${plan}
       <button class="main" data-act="close">Looks right</button>
       <button class="second" data-act="not">Not an order</button>
+      ${o.plan ? `<button class="ghost" data-act="full">I paid in full, not with ${esc(o.payLater)}</button>` : ''}
       <p class="fine">Read from this page, on this computer.${o.plan ? ` Dates are about right; ${esc(o.payLater)}'s app has the exact ones.` : ''}</p>`;
     const c = mount(html, { label: 'Till Morning: order counted', modal: false });
     c.on({
       not: async () => {
         const f = await ask({ type: 'fixOrder', id: o.id, status: 'not-order' });
         if (f && f.ok) c.done('Taken off', "It won't count. If you did buy it, add it in the spending report.", '↩');
+      },
+      full: async () => {
+        const f = await ask({ type: 'fixOrder', id: o.id, full: true });
+        if (f && f.ok) c.done('Paid in full', `${money(o.total)} still counts, with nothing left to pay.`, '✓');
       },
     });
   }
