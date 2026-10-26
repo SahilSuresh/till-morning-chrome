@@ -230,6 +230,9 @@ test('a real-looking UK shop: no warning, and the card says what it found', asyn
   assert.match(c.text, /You're at checkout/);
   assert.match(c.text, /That isn't a guarantee\./);
   assert.match(c.text, /Only the shop's web address is looked up\./);
+  // The six checks, each ticked off, and the site's age from the registry.
+  assert.match(c.text, /✓ Address nothing found ✓ Site age nothing found ✓ Prices nothing found ✓ Pressure nothing found ✓ Who runs it nothing found ✓ Payment nothing found/);
+  assert.match(c.text, /Site age: \d+ years\./);
   assert.doesNotMatch(c.text, /Nothing is sent anywhere/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'real-shop-card.png') });
   await c.done();
@@ -258,7 +261,7 @@ test('"Is this legit?" checks the page you are on', async () => {
   await popup.setViewportSize({ width: 360, height: 640 });
   await popup.goto(`chrome-extension://${extId}/src/popup/popup.html?tab=${tabId}`);
   await popup.click('#legit');
-  await popup.waitForSelector('.verdict b.high', { timeout: 15000 });
+  await popup.waitForSelector('.verdict .scan.high', { timeout: 15000 });
   const v = await popup.textContent('#verdict');
   assert.match(v, /High risk/);
   assert.match(v, /trainer-outlet-uk\.com shows \d+ risk signals/);
@@ -267,7 +270,7 @@ test('"Is this legit?" checks the page you are on', async () => {
   await page.goto(shop('www.oakandpine-home.co.uk', '/products/oak-chopping-board'));
   await popup.reload();
   await popup.click('#legit');
-  await popup.waitForSelector('.verdict b.none, .verdict b.look', { timeout: 15000 });
+  await popup.waitForSelector('.verdict .scan.ok, .verdict .scan.look', { timeout: 15000 });
   assert.match(await popup.textContent('#verdict'), /No risk signals found/);
   await popup.close();
   await page.close();

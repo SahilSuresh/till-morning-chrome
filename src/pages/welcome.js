@@ -49,3 +49,10 @@ $('night').addEventListener('change', async (e) => {
   $('saved').textContent = 'Saved.';
 });
 fill();
+
+// ---- A note from calm you ---------------------------------------------------------------------------
+chrome.storage.local.get('note').then(({ note }) => {
+  if (!note || !note.data) return;
+  $('notewhat').textContent = note.text ? `Your note is on the checkout card, in your own voice: “${note.text}”` : `Your note is on the checkout card: ${note.secs} seconds, in your own voice.`;
+  $('notego').textContent = 'Change your note';
+});

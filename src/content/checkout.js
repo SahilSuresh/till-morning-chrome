@@ -1,8 +1,9 @@
 // Till Morning for Chrome: the cards on shop pages (from the Safari extension's content.js).
 // At checkout it reads the basket total from the page, on this computer only, and offers to park
 // the basket till morning, or says plainly when the basket is over budget. On a thank-you page it
-// counts the order. Each card shows once per page. After the free week, without a plan, only the
-// free shop check runs. In a no-buy month, a paused shop type gets the no-buy card instead; on the
+// counts the order once. The checkout card comes back on a refresh until you've decided; once it's
+// closed, a small sign stays in the corner with what the shop check found. After the free week,
+// without a plan, only the free shop check runs. In a no-buy month, a paused shop type gets the no-buy card instead; on the
 // 30 big shops, an over-budget basket also gets "Take one out to fit" when one thing would do it.
 (() => {
   if (window.top !== window || window.__tillMorning) return;
@@ -88,23 +89,26 @@
     .ghost:hover { color: #C9D3FF; text-decoration: underline; }
     .ghost[disabled] { color: #8A8EC6; cursor: default; text-decoration: none; }
     .fine { margin: 8px 0 0; font-size: 12px; color: #8A8EC6; text-align: center; }
-    .check { margin-top: 12px; border-radius: 16px; padding: 10px 12px; font-size: 13px; font-weight: 600; background: #1C2057; border: 1px solid #262A66; color: #B4B6E4; }
-    .check b { color: #F3F2FF; }
-    .check.ok { background: rgba(94,233,181,.09); border-color: rgba(94,233,181,.32); }
-    .check.ok b { color: #6EE7B7; }
-    .check.look { background: rgba(255,201,77,.10); border-color: rgba(255,201,77,.38); }
-    .check.look b { color: #FFC94D; }
-    .check ul, .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
-    .check li { margin-top: 3px; }
-    .check li::before { content: "! "; color: #FFC94D; font-weight: 800; }
+    .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
     .reasons li { display: flex; gap: 10px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; background: rgba(255,90,78,.08); border-radius: 12px; padding: 7px 10px; }
     .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: #FF5A4E; color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 900; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
     .link { background: none; padding: 0; margin-top: 6px; color: #93A5FF; font-weight: 700; font-size: 13px; text-decoration: underline; }
     .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 5px 0 #B84A36, 0 12px 24px -10px rgba(240,113,90,.8); color: #2A0E08; }
     .main.danger:active { box-shadow: 0 1px 0 #B84A36; }
-    .pulse { animation: pulse 1.2s ease-in-out infinite; }
-    .pulse::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #93A5FF; vertical-align: 1px; }
-    @keyframes pulse { 50% { opacity: .55; } }
+    .voice { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 8px 12px 8px 8px; border-radius: 18px; text-align: left; color: #F3F2FF;
+      background: linear-gradient(180deg, rgba(124,77,255,.32), rgba(124,77,255,.16)); border: 1.5px solid rgba(196,181,253,.35); }
+    .voice:hover { border-color: rgba(196,181,253,.7); }
+    .voice .play { flex: none; width: 38px; height: 38px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 3px 0 #B9C2FF; }
+    .voice .play svg { width: 15px; height: 15px; fill: #2C24A3; }
+    .voice .pause, .voice.playing .go { display: none; }
+    .voice.playing .pause { display: block; }
+    .voice .vt { flex: 1; min-width: 0; }
+    .voice small { display: block; font-size: 11.5px; font-weight: 800; color: rgba(255,255,255,.72); }
+    .voice b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .voice .wave { flex: none; display: flex; align-items: center; gap: 2px; height: 24px; }
+    .voice .wave i { width: 3px; border-radius: 2px; background: rgba(196,181,253,.5); }
+    .voice.playing .wave i { background: #FFE7A3; animation: wave .8s ease-in-out calc(var(--i) * 70ms) infinite alternate; }
+    @keyframes wave { to { transform: scaleY(.35); } }
     .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.38); }
     .fit .lab { color: #FFC94D; }
     .fit p { margin-top: 4px; font-size: 14px; }
@@ -126,8 +130,8 @@
     @keyframes fade { from { opacity: 0; } }
     @keyframes pop { from { transform: scale(.4) rotate(-8deg); opacity: 0; } }
     @keyframes float { 50% { transform: translateY(-6px); } }
-    @media (prefers-reduced-motion: reduce) { .dim, .card, .pulse, .face svg, .moon svg, .done::before { animation: none; } .main, .second { transition: none; } }
-  `;
+    @media (prefers-reduced-motion: reduce) { .dim, .card, .face svg, .moon svg, .done::before, .voice .wave i { animation: none !important; } .main, .second { transition: none; } }
+  ` + (TM.checks ? TM.checks.css(D) : '');
 
   // Puts a card on the page in a closed shadow root, so the shop's styles and scripts can't reach it.
   // The app's fonts, added to the page once as data (see fonts() in the service worker), under names
@@ -176,10 +180,23 @@
       onClose();
     };
     document.addEventListener('keydown', onKey, true);
-    const done = (title, body, icon = '🌙') => {
+    // Back from the sign in the corner: the same card, as it was.
+    const open = () => {
+      if (!closed) return;
+      closed = false;
+      document.documentElement.appendChild(root);
+      document.addEventListener('keydown', onKey, true);
+      card.querySelector('.main')?.focus({ preventScroll: true });
+    };
+    // The end of a moment. After parking or saving a basket, the main button closes the shop's tab:
+    // the checkout waits, and you walk away from it.
+    const done = (title, body, icon = '🌙', { shut = false } = {}) => {
       card.classList.remove('has-face', 'alarm');
       card.classList.add('done');
-      card.innerHTML = `<div class="moon">${draw(DONE_MOODS[icon] || 'happy', 96)}</div><h2>${esc(title)}</h2><p>${esc(body)}</p><button class="main" data-act="close">Close</button>`;
+      const buttons = shut
+        ? '<button class="main" data-act="shut">Close the shop</button><button class="ghost" data-act="close">Stay on this page</button>'
+        : '<button class="main" data-act="close">Close</button>';
+      card.innerHTML = `<div class="moon">${draw(DONE_MOODS[icon] || 'happy', 96)}</div><h2>${esc(title)}</h2><p>${esc(body)}</p>${buttons}`;
       card.querySelector('.main').focus();
     };
     const on = (handlers) =>
@@ -187,8 +204,11 @@
         if (e.target.classList.contains('dim')) return close();
         const b = e.target.closest('[data-act]');
         if (!b) return;
-        if (b.dataset.act === 'close') return close();
-        if (handlers[b.dataset.act]) handlers[b.dataset.act](b);
+        const act = b.dataset.act;
+        if (act === 'close') return close();
+        if (handlers[act]) return handlers[act](b);
+        if (act === 'shut') return ask({ type: 'leave' });
+        if (act === 'voice') return playNote(b);
       });
     // Swap what the card says, keeping the card where it is.
     let current = mood;
@@ -199,7 +219,89 @@
       card.classList.toggle('alarm', m === 'alarm');
       card.innerHTML = brand(what) + face(m) + inner;
     };
-    return { shadow, card, close, done, on, render, isOpen: () => !closed };
+    return { shadow, card, close, open, done, on, render, isOpen: () => !closed };
+  }
+
+  // ---- The sign ----------------------------------------------------------------------------------
+  // Once a checkout card is closed, a small sign stays in the corner of the page: Till Morning is
+  // still there, with what the shop check found. Click it and the card comes back.
+  const SIGN_CSS = `
+    :host { all: initial; }
+    .sign { position: fixed; right: 20px; bottom: 20px; z-index: 2147483646; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 40px);
+      padding: 6px 16px 6px 8px; border-radius: 99px; border: 1.5px solid #2E3374; cursor: pointer; text-align: left;
+      background: radial-gradient(120% 140% at 0% 0%, rgba(124,92,255,.35), transparent 60%), #14173F; color: #F3F2FF;
+      box-shadow: 0 4px 0 #0A0C26, 0 14px 30px -10px rgba(0,0,0,.7); font: 600 14px/1.2 ${D};
+      animation: up .45s cubic-bezier(.34,1.56,.64,1); transition: transform .18s cubic-bezier(.34,1.56,.64,1); }
+    .sign:hover { transform: translateY(-2px); }
+    .sign:focus-visible { outline: 2.5px solid #93A5FF; outline-offset: 2px; }
+    .sign small { display: block; font: 800 10.5px/1.3 "TM Figtree", "Figtree", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8A8EC6; }
+    .sign.ok b { color: #7DF0C6; } .sign.look b { color: #FFD46E; } .sign.high b { color: #FFB3A8; }
+    .sign.high { border-color: rgba(255,143,120,.6); }
+    .shield { flex: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,.3)); }
+    .sign.busy .shield { animation: tmscan 1.1s ease-in-out infinite; }
+    @keyframes tmscan { 50% { transform: scale(1.08) rotate(-4deg); } }
+    @keyframes up { from { transform: translateY(16px) scale(.9); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .sign, .sign .shield { animation: none; } }`;
+  let sign = null;
+  function hideSign() {
+    if (sign) sign.root.remove();
+    sign = null;
+  }
+  function showSign(state, onOpen) {
+    hideSign();
+    if (!TM.checks) return;
+    const root = document.createElement('div');
+    root.setAttribute('data-till-morning-sign', '');
+    const shadow = root.attachShadow({ mode: 'closed' });
+    shadow.innerHTML = `<style>${SIGN_CSS}</style><button class="sign ${state.tone}" aria-label="Till Morning: ${esc(state.text)}. Open the card">${TM.checks.shield(state.tone, 26)}<span><small>Till Morning</small><b>${esc(state.text)}</b></span></button>`;
+    shadow.querySelector('button').addEventListener('click', () => { hideSign(); onOpen(); });
+    document.documentElement.appendChild(root);
+    sign = { root, state, onOpen };
+  }
+  // The shop check finished while only the sign was showing: it says what was found.
+  const updateSign = (state) => { if (sign) showSign(state, sign.onOpen); };
+  const SIGNS = {
+    busy: { tone: 'busy', text: 'Checking this shop…' },
+    known: { tone: 'ok', text: 'Known shop' },
+    none: { tone: 'ok', text: 'No risk signals found' },
+    look: { tone: 'look', text: 'Worth a closer look' },
+    high: { tone: 'high', text: 'High risk' },
+    trusted: { tone: 'ok', text: 'You trust this shop' },
+    unreadable: { tone: 'off', text: "Couldn't read this shop" },
+  };
+
+  // ---- A note from calm you -----------------------------------------------------------------------
+  // Your own voice, recorded on the note page. The card shows it with a play button; it plays through
+  // Web Audio from the bytes, so a shop's rules about media can't block it.
+  const WAVE = Array.from({ length: 16 }, (_, i) => Math.round(6 + 16 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6))));
+  const PLAY_ICON = '<svg class="go" viewBox="0 0 16 16"><path d="M4 2.6v10.8c0 .8.9 1.3 1.6.8l8-5.4c.6-.4.6-1.2 0-1.6l-8-5.4C4.9 1.3 4 1.8 4 2.6z"/></svg><svg class="pause" viewBox="0 0 16 16"><rect x="3" y="2" width="3.6" height="12" rx="1.2"/><rect x="9.4" y="2" width="3.6" height="12" rx="1.2"/></svg>';
+  const voiceRow = (n) =>
+    n
+      ? `<button class="voice" data-act="voice" aria-label="Play your note from calm you"><span class="play" aria-hidden="true">${PLAY_ICON}</span>
+          <span class="vt"><small>Your note from calm you</small><b>${n.text ? `“${esc(n.text)}”` : `${n.secs} seconds, in your own voice`}</b></span>
+          <span class="wave" aria-hidden="true">${WAVE.map((h, i) => `<i style="height:${h}px;--i:${i}"></i>`).join('')}</span></button>`
+      : '';
+  let voice = null;
+  async function playNote(button) {
+    if (voice) return voice.stop();
+    const r = await ask({ type: 'note', full: true });
+    if (!r || !r.note || typeof AudioContext === 'undefined') return;
+    const ctx = new AudioContext();
+    try {
+      const bytes = Uint8Array.from(atob(r.note.data), (ch) => ch.charCodeAt(0));
+      const src = ctx.createBufferSource();
+      src.buffer = await ctx.decodeAudioData(bytes.buffer);
+      src.connect(ctx.destination);
+      const end = () => { voice = null; button.classList.remove('playing'); button.setAttribute('aria-label', 'Play your note from calm you'); ctx.close().catch(() => {}); };
+      src.onended = end;
+      voice = { stop: () => { try { src.stop(); } catch (e) { end(); } } };
+      button.classList.add('playing');
+      button.setAttribute('aria-label', 'Stop your note');
+      src.start();
+    } catch (e) {
+      voice = null;
+      ctx.close().catch(() => {});
+    }
   }
 
   // The slow door: a minute, no telling off, then the button lets you through.
@@ -217,9 +319,12 @@
   }
 
   // ---- The shop check ------------------------------------------------------------------------------
-  // On the 30 big shops in the manifest there's nothing to check. Anywhere else (when you've let
-  // Till Morning check every shop's checkout) it gathers the shop's pages and asks the engine.
+  // On the 30 big shops in the manifest there's nothing to check: the card says it's a known shop.
+  // Anywhere else (when you've let Till Morning check every shop's checkout) it gathers the shop's
+  // pages and asks the engine, and the card shows the six checks ticking off as it goes.
   const checkable = () => !ledger.bundled(location.hostname) && TM.snapshot && TM.scam;
+  const panel = (kind, r) => (TM.checks ? TM.checks.panel(kind, r) : '');
+  const knownPanel = () => panel('known', { domain: host });
 
   async function shopCheck() {
     try {
@@ -230,20 +335,15 @@
     }
   }
 
-  const reasonsList = (r) => r.reasons.map((x) => `<li>${esc(x)}</li>`).join('');
-  function checkRow(r) {
-    if (r.level === 'look') {
-      return `<div class="check look"><b>? Worth a closer look</b><ul>${reasonsList(r)}</ul>
-        <button class="link" data-act="howto">How to check it yourself</button></div>`;
-    }
-    const age = r.lookupFailed ? ' The registry didn\'t answer, so the site\'s age wasn\'t checked.' : '';
-    return `<div class="check ok"><b>✓ No risk signals found on this shop.</b> That isn't a guarantee.${age}</div>`;
-  }
+  // What the check found, as a panel for the card and as a sign for the corner.
+  const checkRow = (r) => panel(r.level === 'look' ? 'look' : r.level === 'trusted' || r.level === 'unreadable' ? r.level : 'none', r);
+  const signFor = (r) => SIGNS[r && r.ok ? r.level : 'unreadable'] || SIGNS.none;
 
   function scamCard(r) {
     const n = r.count || r.reasons.length;
     return `
       <h2>Hold on. This shop shows ${n} risk signal${n === 1 ? '' : 's'}.</h2>
+      ${panel('high', r)}
       <ul class="reasons">${r.reasons.map((x) => `<li><span class="xx">✕</span><span>${esc(x)}</span></li>`).join('')}</ul>
       ${n > r.reasons.length ? `<button class="link" data-act="howto">and ${n - r.reasons.length} more</button>` : ''}
       <button class="main danger" data-act="leave">Leave this shop</button>
@@ -263,15 +363,17 @@
 
   // ---- At checkout ---------------------------------------------------------------------------------
   let shown = false;
+  // A decision (parked, saved, reminded, "I planned this", or through the slow door) holds for this
+  // checkout page in this tab: a refresh then shows only the sign. Until then the card comes back.
+  const decide = () => markSeen('decided');
 
-  async function showCheckout({ total, items, offers = [] }) {
+  async function showCheckout(page) {
+    const { total, items, offers = [] } = page;
     shown = true;
-    markSeen('checkout');
-    const w = (await ask({ type: 'checkout', price: total, items, host })) || {};
-    if (w.locked) {
-      if (checkable()) freeCheck();
-      return;
-    }
+    hideSign();
+    const [answer, n] = await Promise.all([ask({ type: 'checkout', price: total, items, host }), ask({ type: 'note' })]);
+    const w = answer || {};
+    if (w.locked) return freeCheck();
     const m = w.meter;
     const over = w.over;
     const what = `${host} basket${items ? `, ${rules.items(items)}` : ''}`;
@@ -281,6 +383,7 @@
     const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
     const later = offers.length ? `<div class="note">If you ${esc(how)}, the whole ${money(total)} still counts as spent now.</div>` : '';
     const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
+    const calmYou = voiceRow(n && n.note);
 
     // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
     // whose price gets the basket under. Only when the lines add up to the total.
@@ -302,8 +405,9 @@
         <h2>${esc(nb.type === 'Other' ? 'This shop' : nb.type)} is paused until ${esc(nb.until)}</h2>
         <p>${nb.setOn ? `You set this on ${esc(nb.setOn)}. ` : ''}This basket is ${pounds(total)}.</p>
         <div class="types">${ledger.NOBUY_TYPES.map((t) => `<span class="${nb.types.includes(t) ? 'on' : ''}">${esc(t === 'Other' ? 'Other shops' : t)}</span>`).join('')}</div>
+        ${calmYou}
         <button class="main" data-act="later">Save it for ${esc(nb.later)}</button>
-        <button class="second" data-act="close">Close</button>
+        <button class="second" data-act="shut">Close the shop</button>
         <button class="ghost" data-act="essential">It's essential (60-second wait)</button>
         <p class="fine">${esc(nb.name)}, day ${nb.day} of ${nb.of}. Saved baskets come back in your waiting room on ${esc(nb.until)}.</p>`;
     } else if (over) {
@@ -324,7 +428,7 @@
         <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
         <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}</div>
         ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
-        ${later}
+        ${later}${calmYou}
         <button class="main" data-act="park">Park it till morning</button>
         <button class="second" data-act="back">Back to my basket</button>
         <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button>
@@ -337,98 +441,125 @@
         : '';
       const buttons = w.night
         ? `<button class="main" data-act="park">Park it till morning</button>
-           <button class="second" data-act="close">Close</button>
+           <button class="second" data-act="shut">Close the shop</button>
            <button class="ghost" data-act="urgent">It's urgent</button>`
         : `<button class="main" data-act="park">Park the basket till morning</button>
            <button class="second" data-act="remind">Remind me in 1 hour</button>
-           <button class="ghost" data-act="close">I planned this, carry on</button>`;
+           <button class="ghost" data-act="planned">I planned this, carry on</button>`;
       html = `
         <h2>${w.night ? "It's late. This can wait till morning." : "You're at checkout"}</h2>
         <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${esc(work)}${w.night ? nightLine : ' Sleep on it?'}${left}</p>
-        ${ruleBox}${later}
+        ${ruleBox}${later}${calmYou}
         ${buttons}
         <p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p>`;
     }
 
-    // What happened at an over-budget check goes in the report: parked, back, or went ahead.
-    let outcome = null;
+    // What happened at an over-budget (or no-buy) check goes in the report: parked, back, or went
+    // ahead. Closing the card logs "back"; an answer given after opening it again from the sign
+    // replaces that, under the same id.
+    const momentId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    let logged = null;
     const record = (o) => {
-      if (outcome) return;
-      if (w.noBuy) {
-        outcome = o === 'back' ? 'closed' : o;
-        ask({ type: 'moment', kind: 'nobuy', host, total, outcome });
-        return;
-      }
-      if (!over) return;
-      outcome = o;
-      ask({ type: 'moment', host, total, by: over.by, outcome: o });
+      if (!w.noBuy && !over) return;
+      if ((logged && logged !== 'back') || (logged === 'back' && o === 'back')) return;
+      logged = o;
+      if (w.noBuy) ask({ type: 'moment', id: momentId, kind: 'nobuy', host, total, outcome: o === 'back' ? 'closed' : o });
+      else ask({ type: 'moment', id: momentId, host, total, by: over.by, outcome: o });
     };
     const checking = checkable();
     // The shop check looks the shop's address up at its registry, so "nothing is sent" stops being true.
     if (checking) html = html.replace('Nothing is sent anywhere.', "Only the shop's web address is looked up.");
-    const pending = checking ? '<div class="check pulse" data-check>Checking this shop…</div>' : '';
     const withCheck = (row) => html.replace('</h2>', `</h2>${row}`);
     const mood = w.noBuy || w.night ? 'sleepy' : over ? 'hmm' : 'calm';
-    const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back'), mood });
-    const payload = { price: total, items, host, url: location.href, what };
     let check = null;
-    const backToBasket = () => { c.render(withCheck(check && check.level !== 'high' ? checkRow(check) : ''), undefined, mood); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
+    let signNow = checking ? SIGNS.busy : SIGNS.known;
+    const rowNow = () => (check ? (check.level === 'high' ? '' : checkRow(check)) : checking ? panel('busy') : knownPanel());
+    const c = mount(withCheck(rowNow()), {
+      label: 'Till Morning at checkout',
+      mood,
+      onClose: () => { record('back'); showSign(signNow, () => c.open()); },
+    });
+    const payload = { price: total, items, host, url: location.href, what };
+    const backToBasket = () => { c.render(withCheck(rowNow()), undefined, mood); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
+    const decided = (then) => { decide(); then(); };
     c.on({
       leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
       howto: () => check && ask({ type: 'howto', domain: check.domain, reasons: check.all || check.reasons, level: check.level }),
-      trust: async () => { if (check) await ask({ type: 'trust', domain: check.domain }); check = null; backToBasket(); },
+      trust: async () => {
+        const domain = check ? check.domain : host;
+        await ask({ type: 'trust', domain });
+        check = { ok: true, level: 'trusted', domain };
+        signNow = SIGNS.trusted;
+        backToBasket();
+      },
       park: async () => {
         record('parked');
         const r = await ask({ type: 'park', ...payload });
-        return r && r.ok
-          ? c.done('Parked. Sleep on it.', `Your basket stays in ${host}, and the checkout waits. It's in your waiting room till ${r.ready}. Morning-you gets the final say.`)
-          : c.done("Couldn't park it", 'Reload the page and try again.');
+        if (!(r && r.ok)) return c.done("Couldn't park it", 'Reload the page and try again.');
+        decided(() => c.done('Parked. Sleep on it.', `Your basket stays in ${host}, and the checkout waits. It's in your waiting room till ${r.ready}. Morning-you gets the final say.`, '🌙', { shut: true }));
       },
       remind: async () => {
         const r = await ask({ type: 'remind', ...payload });
-        return r && r.ok ? c.done("I'll ask again in an hour", `Your ${host} basket will be in a notification at ${r.ready}.`) : c.done("Couldn't set the reminder", 'Reload the page and try again.');
+        if (!(r && r.ok)) return c.done("Couldn't set the reminder", 'Reload the page and try again.');
+        decided(() => c.done("I'll ask again in an hour", `Your ${host} basket will be in a notification at ${r.ready}.`, '🌙', { shut: true }));
       },
       back: () => { record('back'); c.close(); },
+      shut: () => { record('back'); ask({ type: 'leave' }); },
       later: async () => {
         record('saved');
         const r = await ask({ type: 'saveForLater', ...payload });
-        return r && r.ok
-          ? c.done(`Saved for ${w.noBuy.later}`, `Your basket stays in ${host}. It's in your waiting room and comes back on ${r.ready}.`)
-          : c.done("Couldn't save it", 'Reload the page and try again.');
+        if (!(r && r.ok)) return c.done("Couldn't save it", 'Reload the page and try again.');
+        decided(() => c.done(`Saved for ${w.noBuy.later}`, `Your basket stays in ${host}. It's in your waiting room and comes back on ${r.ready}.`, '🌙', { shut: true }));
       },
+      planned: () => decided(() => c.close()),
       essential: (b) => slowDoor(b, 'Carry on to checkout', 'through-essential'),
-      'through-essential': () => { record('essential'); c.close(); },
+      'through-essential': () => { record('essential'); decided(() => c.close()); },
       fit: () => {
         record('fit');
         c.close();
         showFit(fit, fitLines[fit.index].el);
       },
-      urgent: (b) => slowDoor(b, 'Carry on to checkout', 'close'),
+      urgent: (b) => slowDoor(b, 'Carry on to checkout', 'through-urgent'),
+      'through-urgent': () => decided(() => c.close()),
       sure: (b) => slowDoor(b, 'Carry on to checkout', 'through'),
-      through: () => { record('sure'); c.close(); },
+      through: () => { record('sure'); decided(() => c.close()); },
     });
     c.shadow.querySelector('.main').focus({ preventScroll: true });
 
     if (!checking) return;
     const r = await shopCheck();
-    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') {
-      c.shadow.querySelector('[data-check]')?.remove();
-      return;
-    }
-    check = r;
-    if (r.level === 'high') {
+    check = r && r.ok ? r : { ok: true, level: 'unreadable', domain: host };
+    signNow = signFor(check);
+    if (check.level === 'high') {
       // A likely scam matters more than the basket: the warning takes over the card, or comes back
       // if the card was already closed.
       if (c.isOpen()) {
-        c.render(scamCard(r), 'shop check', 'alarm');
+        c.render(scamCard(check), 'shop check', 'alarm');
         c.shadow.querySelector('.main').focus({ preventScroll: true });
       } else {
-        showScam(r);
+        hideSign();
+        showScam(check);
       }
       return;
     }
+    updateSign(signNow);
     const row = c.shadow.querySelector('[data-check]');
-    if (row) row.outerHTML = checkRow(r);
+    if (row) row.outerHTML = checkRow(check);
+  }
+
+  // After a decision on this page, a refresh shows only the sign, with a fresh shop check (a likely
+  // scam still gets its warning). Clicking the sign brings the card back.
+  async function quietCheckout(page) {
+    shown = true;
+    const again = () => showCheckout(page);
+    if (!checkable()) return showSign(SIGNS.known, again);
+    showSign(SIGNS.busy, again);
+    const r = await shopCheck();
+    if (r && r.ok && r.level === 'high') {
+      hideSign();
+      return showScam(r);
+    }
+    updateSign(signFor(r));
   }
 
   // ---- Take one out to fit -------------------------------------------------------------------------
@@ -463,23 +594,36 @@
     TM.lines.highlight(line.el, `Take ${f.qty > 1 ? 'one of these' : 'this one'} out to fit: <b>${esc(pounds(f.each))}</b>`);
   }
 
-  // The free shop check, after the free week without a plan: a small card that checks the shop.
-  // A warning stays until you choose; a clean result goes away on its own.
+  // The free shop check, after the free week without a plan: a small card that checks the shop. A
+  // warning stays until you choose; anything else steps aside to the sign after 10 seconds. On the
+  // 30 big shops there's nothing to check, so there's only the sign.
+  const QUESTION = '<h2>Is this shop legit?</h2>';
+  const PLANS = '<button class="link" data-act="plans">The pause is off. See plans</button>';
   async function freeCheck() {
-    const c = mount('', { label: 'Till Morning shop check', modal: false });
-    c.render('<div class="check pulse">Checking this shop…</div>', 'shop check', 'calm');
+    if (!checkable()) {
+      const openKnown = () => {
+        const k = mount(`${QUESTION}${knownPanel()}${PLANS}`, { label: 'Till Morning shop check', modal: false, mood: 'happy', onClose: () => showSign(SIGNS.known, openKnown) });
+        k.on({ plans: () => ask({ type: 'openPlan' }) });
+      };
+      return showSign(SIGNS.known, openKnown);
+    }
+    let state = SIGNS.busy;
+    const c = mount(`${QUESTION}${panel('busy')}`, { label: 'Till Morning shop check', modal: false, onClose: () => showSign(state, () => c.open()) });
     const r = await shopCheck();
-    if (!c.isOpen()) return r && r.ok && r.level === 'high' ? showScam(r) : undefined;
-    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') return c.close();
-    if (r.level === 'high') {
-      c.render(scamCard(r), 'shop check', 'alarm');
-      c.on(scamActions(r, c));
+    const res = r && r.ok ? r : { ok: true, level: 'unreadable', domain: host };
+    state = signFor(res);
+    const trusted = () => { state = SIGNS.trusted; c.close(); };
+    if (res.level === 'high') {
+      c.render(scamCard(res), 'shop check', 'alarm');
+      c.on(scamActions(res, c, trusted));
+      if (!c.isOpen()) { hideSign(); c.open(); }
       c.shadow.querySelector('.main').focus({ preventScroll: true });
       return;
     }
-    c.render(`${checkRow(r)}<button class="link" data-act="plans">The pause is off. See plans</button>`, 'shop check', r.level === 'look' ? 'hmm' : 'happy');
-    c.on({ ...scamActions(r, c), plans: () => ask({ type: 'openPlan' }) });
-    if (r.level !== 'look') {
+    c.render(`${QUESTION}${checkRow(res)}${PLANS}`, 'shop check', res.level === 'look' ? 'hmm' : 'happy');
+    c.on({ ...scamActions(res, c, trusted), plans: () => ask({ type: 'openPlan' }) });
+    if (!c.isOpen()) return updateSign(state);
+    if (res.level !== 'look') {
       let touched = false;
       c.card.addEventListener('pointerenter', () => { touched = true; });
       c.card.addEventListener('focusin', () => { touched = true; });
@@ -489,9 +633,10 @@
 
   // The warning on its own, when the checkout card was closed before the check finished.
   function showScam(r) {
-    const c = mount(scamCard(r), { label: 'Till Morning shop check', mood: 'alarm' });
+    let state = SIGNS.high;
+    const c = mount(scamCard(r), { label: 'Till Morning shop check', mood: 'alarm', onClose: () => showSign(state, () => c.open()) });
     c.render(scamCard(r), 'shop check', 'alarm');
-    c.on(scamActions(r, c));
+    c.on(scamActions(r, c, () => { state = SIGNS.trusted; c.close(); }));
     c.shadow.querySelector('.main').focus({ preventScroll: true });
   }
 
@@ -557,8 +702,9 @@
       if (!seen('order')) countOrder(page);
       return;
     }
-    if (page.kind !== 'checkout' || !page.total || seen('checkout')) return;
-    showCheckout(page);
+    if (page.kind !== 'checkout' || !page.total) return;
+    if (seen('decided')) quietCheckout(page);
+    else showCheckout(page);
   }
 
   let lastUrl = location.href;
@@ -567,6 +713,7 @@
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       shown = false;
+      hideSign();
       orderTries = 0;
       setTimeout(check, 1200);
     }

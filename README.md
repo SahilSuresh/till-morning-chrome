@@ -41,7 +41,7 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | --- | --- |
 | `src/shared/rules.js` | The wait rule, same as the iPhone app and Safari (`TmRules`): 1 h per £10, 1 h up to £20, ×2 in sale week, never ready 22:00 to 08:00 |
 | `src/shared/reader.js` | Reads the page: checkout or order confirmation, the total, item count, and pay-later (offered at checkout; used, only when the order page says "Paid with" or names it under "Payment method") |
-| `src/content/checkout.js` | The checkout card (closed shadow DOM, so shop styles can't touch it) |
+| `src/content/checkout.js` | The checkout card (closed shadow DOM, so shop styles can't touch it). It comes back on a refresh until you decide (park, save, "I planned this", or through the slow door); once closed, a small sign stays in the corner with the shop check's result and opens the card again. After parking, "Close the shop" closes the tab |
 | `src/background/sw.js` | Service worker: waiting room, alarms, notifications. All status changes happen here |
 | `src/shared/ledger.js` | Budget months (payday to payday), counted orders, pay-later plans, take one out to fit, no-buy month, the report |
 | `src/content/lines.js` | Reads the basket's lines (name, price, quantity) for "Take one out to fit", and draws the ring round one. Only trusted when the lines add up to the checkout total |
@@ -56,10 +56,12 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | `src/shared/plan.js` | The free week and the plan: who has what, and when the reminders go off |
 | `src/shared/config.js` | Public settings: RevenueCat's public key and purchase links (off until set) and the support email |
 | `src/shared/payments.js` | RevenueCat: the purchase link for a plan, the status request, and reading its answer into the plan record |
-| `src/pages/welcome.*` | Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock |
+| `src/pages/welcome.*` | Home. Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock, the note |
+| `src/pages/note.*` | "A note from calm you", as in the app: up to 20 seconds of your voice (MediaRecorder, kept in `chrome.storage.local`), shown on the checkout card with a play button. It plays through Web Audio from the bytes, so a shop's media rules can't block it |
+| `src/shared/checks.js` | The shop check as six things you can picture (address, site age, prices, pressure, who runs it, payment), each ticked or flagged from the engine's signals, with a shield. Used by the card, the sign and the pop-up |
 | `src/pages/plan.*` | Where the free week stands, the two plans, manage or cancel |
 | `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is, with `src/shared/night.css`, `fonts/` and `art/puzzle.webp` beside it |
-| `src/shared/night.css` | The look, from the iPhone app (`app/expo/src/ui/theme.ts`): night sky with a violet glow, chunky press-down buttons, purple torn tickets, the blue "volt" card, switches, stickers that float |
+| `src/shared/night.css` | The look, from the iPhone app (`app/expo/src/ui/theme.ts`): night sky with a violet glow, chunky press-down buttons, purple torn tickets, the blue "volt" card, switches, stickers that float, and the tab bar on every page (Home, Waiting, Spending, Your note, Plan) |
 | `src/shared/mascot.js` | The lime mascot as inline SVG, in five moods (calm, sleepy, happy, hmm, alarm). Used on the shop-page cards, where a shop's rules could block pictures |
 | `src/shared/art/` | The app's mascot stickers (from `app/expo/assets/mascots/` in the till-morning repo), for the pop-up and pages |
 | `src/shared/fonts/` | Fredoka and Figtree, as in the app (SIL Open Font License, `OFL.txt`). Shop-page cards get them from the service worker as data, so shops can't block them or see the extension's files |
@@ -149,6 +151,9 @@ Every check runs on this computer. Page text is read in the tab and only the tot
 pay-later provider and shop name reach the extension's own storage. For "Take one out to fit" the
 basket's lines are read in the tab, used there and then, and not kept. Order numbers are kept only as a
 short tag, to stop a reload counting an order twice.
+
+The note from calm you is recorded only on the note page, when you press record (Chrome asks for the
+microphone first), and stays in the extension's storage. It's never sent anywhere.
 
 Three kinds of request leave the computer, and nothing else:
 

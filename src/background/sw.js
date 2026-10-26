@@ -97,8 +97,14 @@ async function saveForLater({ price, items, host, url, what }) {
 
 // What happened at an over-budget check: parked, back to the basket, or "Yes, I'm sure".
 // No-buy month moments have kind 'nobuy' (saved, essential or closed); the others are over budget.
-async function moment({ host, total, by, outcome, kind }) {
-  await store.add('moments', { id: newId(), host, total, by: by ?? null, outcome, at: Date.now(), ...(kind === 'nobuy' ? { kind } : {}) });
+// A card closed and then opened again from its sign can change its answer: the same id updates it.
+async function moment({ id, host, total, by, outcome, kind }) {
+  await store.edit('moments', (list) => {
+    const i = id ? list.findIndex((m) => m.id === id) : -1;
+    if (i !== -1) list[i] = { ...list[i], outcome };
+    else list.push({ id: id || newId(), host, total, by: by ?? null, outcome, at: Date.now(), ...(kind === 'nobuy' ? { kind } : {}) });
+    return { list };
+  });
   return { ok: true };
 }
 
@@ -246,6 +252,7 @@ async function scan({ snapshot }) {
     signals: r.signals.map((x) => x.id),
     anchors: r.anchors,
     known: r.anchors.includes('known_retailer') || r.anchors.includes('top_site'),
+    registered: (snap.rdap && snap.rdap.registered) || null,
     lookupFailed: !top && !(snap.rdap && snap.rdap.registered),
   };
 }
@@ -262,6 +269,15 @@ async function trust({ domain }) {
 async function leave(message, sender) {
   if (sender && sender.tab && sender.tab.id !== undefined) await chrome.tabs.remove(sender.tab.id);
   return { ok: true };
+}
+
+// ---- A note from calm you -----------------------------------------------------------------------
+// Recorded on the note page and kept on this computer only. The checkout card asks for what it says
+// first, and for the sound itself only when you press play.
+async function note({ full }) {
+  const { note: n } = await chrome.storage.local.get('note');
+  if (!n || !n.data) return { ok: true, note: null };
+  return { ok: true, note: full ? n : { secs: n.secs, text: n.text || '' } };
 }
 
 // "Show me how to check": a page of steps anyone can take, with this shop's name filled in.
@@ -482,6 +498,7 @@ const handlers = {
   trust,
   leave,
   howto,
+  note,
   allSites: syncAllSites,
   plan: planInfo,
   checkPaid,

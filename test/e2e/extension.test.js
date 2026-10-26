@@ -35,6 +35,9 @@ test.before(async () => {
       `--load-extension=${EXT}`,
       '--host-resolver-rules=MAP *.asos.com 127.0.0.1, MAP *.boohoo.com 127.0.0.1',
       '--no-proxy-server',
+      // The note page records from a fake microphone, with Chrome's question answered yes.
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
     ],
   });
   worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'));
@@ -50,12 +53,13 @@ const shop = (host, p) => `http://${host}:${port}${p}`;
 const storage = (key) => worker.evaluate((k) => chrome.storage.local.get(k).then((r) => r[k]), key);
 const setStorage = (items) => worker.evaluate((i) => chrome.storage.local.set(i), items);
 
-// The card is in a closed shadow root, so tests reach it the way DevTools does.
-async function card(page) {
+// The card is in a closed shadow root, so tests reach it the way DevTools does. The sign in the
+// corner is found the same way, by its own attribute.
+async function card(page, attr = 'data-till-morning') {
   const cdp = await context.newCDPSession(page);
   const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
   const find = (n) => {
-    if (n.attributes && n.attributes.includes('data-till-morning')) return n;
+    if (n.attributes && n.attributes.includes(attr)) return n;
     for (const c of [...(n.children || []), ...(n.shadowRoots || []), ...(n.contentDocument ? [n.contentDocument] : [])]) {
       const f = find(c);
       if (f) return f;
@@ -77,15 +81,16 @@ async function card(page) {
   return { html: outerHTML, text, click, done: () => cdp.detach() };
 }
 
-async function waitForCard(page, ms = 6000) {
+async function waitForCard(page, ms = 6000, attr = 'data-till-morning') {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    const c = await card(page);
+    const c = await card(page, attr);
     if (c) return c;
     await page.waitForTimeout(250);
   }
   return null;
 }
+const sign = (page, ms) => waitForCard(page, ms, 'data-till-morning-sign');
 
 test('the checkout card appears with the basket, the wait and the pay-later note', async () => {
   await setStorage({ settings: { nightLock: { on: false } }, parked: [] });
@@ -101,12 +106,16 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   assert.match(c.text, /Park the basket till morning/);
   assert.match(c.text, /Nothing is sent anywhere/);
   assert.match(c.html, /class="mascot mood-calm"/, 'the mascot is on the card');
+  // A big shop: the shop check says it's a known shop, with its shield.
+  assert.match(c.text, /Shop check Known shop ✓ The real asos\.com .* ✓ On the 30-shop list/);
+  assert.match(c.html, /class="shield ok"/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'checkout-card.png') });
 
   await c.click('[data-act="park"]');
   await page.waitForTimeout(500);
   const after = await card(page);
   assert.match(after.text, /Parked\. Sleep on it\./);
+  assert.match(after.text, /Close the shop Stay on this page/, 'parking offers to close the shop');
   assert.match(after.html, /class="mascot mood-sleepy"/, 'the mascot goes to sleep');
   // The app's fonts reach the page as data, under names no shop uses.
   assert.ok(await page.evaluate(() => [...document.fonts].some((f) => /TM Fredoka/.test(f.family) && f.status === 'loaded')), 'the card has the app font');
@@ -122,11 +131,85 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   await after.done();
   await c.done();
 
-  // Same checkout page again in this tab: the card doesn't nag twice.
-  await page.reload();
-  await page.waitForTimeout(2500);
+  // "Stay on this page": the card steps aside to the sign in the corner.
+  await (await card(page)).click('[data-act="close"]');
+  await page.waitForTimeout(300);
   assert.equal(await card(page), null);
+  const s = await sign(page, 2000);
+  assert.match(s.text, /Till Morning Known shop/);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'sign.png') });
+  await s.done();
+
+  // Parked is a decision: the same checkout again in this tab shows only the sign, and the sign
+  // brings the card back.
+  await page.reload();
+  const again = await sign(page);
+  assert.ok(again, 'the sign is there after a refresh');
+  assert.equal(await card(page), null, 'the card does not nag twice');
+  await again.click('button');
+  const back = await waitForCard(page);
+  assert.match(back.text, /You're at checkout/);
+  await back.done(); await again.done();
   await page.close();
+});
+
+test('closing the card without deciding: a refresh brings it back', async () => {
+  await setStorage({ settings: { nightLock: { on: false } } });
+  const page = await context.newPage();
+  await page.goto(shop('www.asos.com', '/checkout'));
+  const c = await waitForCard(page);
+  assert.match(c.text, /You're at checkout/);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.equal(await card(page), null);
+  assert.ok(await sign(page, 2000), 'the sign stays when the card is closed');
+  await page.reload();
+  const back = await waitForCard(page);
+  assert.ok(back, 'the card is back after a refresh');
+  assert.match(back.text, /You're at checkout/);
+  await back.done(); await c.done();
+  await page.close();
+});
+
+test('a note from calm you: record it on the note page, play it on the checkout card', async () => {
+  await setStorage({ settings: { nightLock: { on: false } } });
+  const notePage = await context.newPage();
+  await notePage.goto(`chrome-extension://${extId}/src/pages/note.html`);
+  assert.equal(await notePage.getAttribute('.tabs a[aria-current="page"]', 'href'), 'note.html');
+  await notePage.click('#rec');
+  await notePage.waitForFunction(() => /Recording… \d+ s left/.test(document.getElementById('state').textContent));
+  await notePage.waitForTimeout(2300);
+  await notePage.click('#rec');
+  await notePage.waitForSelector('#player:not([hidden])');
+  assert.match(await notePage.textContent('#state'), /Recorded\. Tap to record again\./);
+  await notePage.click('.idea >> nth=2');
+  assert.match(await notePage.textContent('#ptext'), /Future you is the one who pays for this\./);
+  if (SHOTS) await notePage.screenshot({ path: path.join(SHOTS, 'note-page.png'), fullPage: true });
+  await notePage.click('#save');
+  await notePage.waitForFunction(() => /Saved/.test(document.getElementById('saved').textContent));
+  const note = await storage('note');
+  assert.ok(note.data.length > 1000, 'the recording is kept');
+  assert.ok(note.secs >= 2 && note.secs <= 4, `${note.secs} seconds`);
+  assert.equal(note.text, 'Future you is the one who pays for this.');
+  await notePage.close();
+
+  const page = await context.newPage();
+  await page.goto(shop('www.asos.com', '/checkout'));
+  const c = await waitForCard(page);
+  assert.match(c.text, /Your note from calm you “Future you is the one who pays for this\.”/);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'voice-card.png') });
+  await c.click('[data-act="voice"]');
+  let playing = false;
+  for (let i = 0; i < 20 && !playing; i++) {
+    await page.waitForTimeout(150);
+    const k = await card(page);
+    playing = /class="voice playing"/.test(k.html);
+    await k.done();
+  }
+  assert.ok(playing, 'the note plays on the shop page');
+  await c.done();
+  await page.close();
+  await worker.evaluate(() => chrome.storage.local.remove('note'));
 });
 
 test('the waiting room and the toolbar pop-up show the parked basket', async () => {
@@ -181,7 +264,16 @@ test('at night the card only offers Park, Close, or a slow "It\'s urgent"', asyn
   await page.waitForTimeout(200);
   assert.equal(await card(page), null, 'Escape should close the card');
   await after.done(); await c.done();
-  await page.close();
+
+  // From the sign, the card comes back as it was; "Close the shop" closes the tab.
+  const s = await sign(page, 2000);
+  await s.click('button');
+  const back = await waitForCard(page);
+  assert.match(back.text, /It's late\./);
+  const closed = page.waitForEvent('close', { timeout: 5000 });
+  await back.click('[data-act="shut"]');
+  await closed;
+  assert.ok(page.isClosed(), '"Close the shop" closes the tab');
 });
 
 test('a product page with "Buy now" gets no card', async () => {
@@ -309,6 +401,11 @@ test('installing opens the welcome page, and the free week starts with no card',
   const welcome = context.pages().find(isWelcome) || (await context.waitForEvent('page', { predicate: isWelcome, timeout: 10000 }));
   await welcome.waitForLoadState();
   assert.match(await welcome.textContent('h1'), /Till Morning checks your checkout/);
+  // Every page is a tab away.
+  assert.deepEqual(await welcome.$$eval('.tabs a', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Waiting', 'Spending', 'Your note', 'Plan']);
+  assert.equal(await welcome.getAttribute('.tabs a[aria-current="page"]', 'href'), 'welcome.html');
+  // "✓ On." has one tick (the style sheet used to add a second).
+  assert.equal(await welcome.evaluate(() => { const p = document.getElementById('allstatus'); p.className = 'status ok'; return getComputedStyle(p, '::before').content; }), 'none');
   assert.match(await welcome.textContent('main'), /No card, so there's nothing to cancel\. After that, the pause, budget and spending report are £3\.99 a month or £24\.99 a year\./);
   const rec = await storage('plan');
   assert.ok(rec.trialStart > Date.now() - 10 * 60000, 'the free week started at install');
@@ -442,12 +539,13 @@ test('no-buy month: start it on the report page; a paused shop gets the no-buy c
   assert.ok(c, 'card did not appear');
   assert.match(c.text, /Fashion is paused until/);
   assert.match(c.text, /This basket is £86\.50\./);
-  assert.match(c.text, /Save it for .+ Close It's essential \(60-second wait\)/);
+  assert.match(c.text, /Save it for .+ Close the shop It's essential \(60-second wait\)/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nobuy-card.png') });
   await c.click('[data-act="later"]');
   await page.waitForTimeout(500);
   const after = await card(page);
   assert.match(after.text, /Saved for/);
+  assert.match(after.text, /Close the shop Stay on this page/);
   const [p] = await storage('parked');
   assert.equal(p.reason, 'nobuy');
   assert.equal(new Date(p.readyAt).getHours(), 8);

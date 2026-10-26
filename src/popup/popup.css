@@ -31,19 +31,15 @@ body { width: 360px; min-height: 0; }
 .legit-top { display: flex; align-items: center; gap: 14px; }
 .legit-top p { margin: 3px 0 0; }
 .legit .btn[disabled] { opacity: .7; cursor: progress; }
-.verdict { font-size: 13.5px; color: var(--t2); border-radius: 16px; padding: 12px 14px; background: #12153A; border: 1.5px solid var(--edge); animation: pop .4s var(--spring) both; }
-.verdict:has(b.high) { background: rgba(255,90,78,.12); border-color: rgba(255,143,120,.45); }
-.verdict:has(b.look) { background: rgba(255,201,77,.10); border-color: rgba(255,201,77,.4); }
-.verdict:has(b.none) { background: rgba(94,233,181,.09); border-color: rgba(94,233,181,.35); }
-.verdict b { display: block; font: 600 18px var(--display); margin-bottom: 2px; }
-.verdict b.high { color: var(--coral); }
-.verdict b.look { color: var(--amber); }
-.verdict b.none { color: var(--mint); }
-.verdict ul { margin: 6px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.verdict li::before { content: "! "; font-weight: 800; color: var(--amber); }
-.verdict .high + p + ul li::before { content: "✕ "; color: var(--coral); }
-.verdict p { margin: 4px 0 0; }
-.verdict .link { background: none; padding: 0; color: var(--blue-l); font-weight: 700; text-decoration: underline; font-size: 13px; margin-top: 6px; }
+.verdict { margin-top: 2px; font-size: 13.5px; color: var(--t2); animation: pop .4s var(--spring) both; }
+.verdict:empty { display: none; }
+.verdict .scan { margin-top: 12px; }
+.verdict .scan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.verdict > p { margin: 8px 2px 0; }
+.verdict .why { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.verdict .why li { color: var(--t1); font-weight: 600; background: rgba(255,90,78,.08); border-radius: 10px; padding: 6px 9px; }
+.verdict .why li::before { content: "✕ "; color: var(--coral); font-weight: 900; }
+.verdict .link { background: none; padding: 0; color: var(--blue-l); font-weight: 700; text-decoration: underline; font-size: 13px; margin-top: 8px; cursor: pointer; }
 .row .hint { display: block; font-size: 11.5px; color: var(--t3); font-weight: 600; margin-top: 1px; }
 
 /* The free week, or the nudge when the pause is off. */

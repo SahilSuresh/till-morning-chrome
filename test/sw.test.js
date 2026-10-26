@@ -220,6 +220,22 @@ test('over-budget moments are kept for the report', async () => {
   assert.equal(chrome._data.moments[0].outcome, 'parked');
 });
 
+test('a card closed and opened again from its sign changes its answer, not the count', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  await chrome.send({ type: 'moment', id: 'card-1', host: 'boohoo.com', total: 35, by: 5, outcome: 'back' });
+  await chrome.send({ type: 'moment', id: 'card-1', host: 'boohoo.com', total: 35, by: 5, outcome: 'parked' });
+  await chrome.send({ type: 'moment', id: 'card-2', host: 'next.co.uk', total: 60, by: 9, outcome: 'sure' });
+  assert.deepEqual(chrome._data.moments.map((m) => [m.id, m.outcome]), [['card-1', 'parked'], ['card-2', 'sure']]);
+});
+
+test('the note from calm you: the card gets what it says first, and the sound only when asked', async () => {
+  const { chrome } = startWorker(at(25, 14));
+  assert.equal((await chrome.send({ type: 'note' })).note, null);
+  chrome._data.note = { data: 'AAAA', mime: 'audio/webm', secs: 6, text: 'Future you is the one who pays for this.', at: 1 };
+  assert.deepEqual(plain((await chrome.send({ type: 'note' })).note), { secs: 6, text: 'Future you is the one who pays for this.' });
+  assert.equal((await chrome.send({ type: 'note', full: true })).note.data, 'AAAA');
+});
+
 // ---- No-buy month -----------------------------------------------------------------------------------
 
 test('no-buy month: start it for next month, and a paused shop gets the no-buy answer at checkout', async () => {

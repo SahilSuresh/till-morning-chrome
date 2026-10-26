@@ -70,4 +70,8 @@ ul.ticks.feats li:nth-child(4n)::before { background: linear-gradient(180deg, #F
 .toggle { background: rgba(255,255,255,.03); border: 1px solid #23275E; border-radius: 16px; padding: 10px 12px; }
 .form label { color: var(--t1); }
 table.data th { color: var(--lilac); }
-.status.ok::before { content: "✓ "; }
+
+/* The note card on Home: the app's purple record button, small. */
+.micbadge { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #7C4DFF, #A066FF);
+  box-shadow: 0 4px 0 #4B2BB0, 0 0 0 3px rgba(255,255,255,.9), 0 12px 24px -10px rgba(124,77,255,.8); animation: pop .55s var(--spring) both; }
+.micbadge svg { width: 28px; height: 28px; fill: #fff; }
