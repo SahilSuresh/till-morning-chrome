@@ -58,7 +58,11 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | `src/shared/payments.js` | RevenueCat: the purchase link for a plan, the status request, and reading its answer into the plan record |
 | `src/pages/welcome.*` | Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock |
 | `src/pages/plan.*` | Where the free week stands, the two plans, manage or cancel |
-| `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is |
+| `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is, with `src/shared/night.css`, `fonts/` and `art/puzzle.webp` beside it |
+| `src/shared/night.css` | The look, from the iPhone app (`app/expo/src/ui/theme.ts`): night sky with a violet glow, chunky press-down buttons, purple torn tickets, the blue "volt" card, switches, stickers that float |
+| `src/shared/mascot.js` | The lime mascot as inline SVG, in five moods (calm, sleepy, happy, hmm, alarm). Used on the shop-page cards, where a shop's rules could block pictures |
+| `src/shared/art/` | The app's mascot stickers (from `app/expo/assets/mascots/` in the till-morning repo), for the pop-up and pages |
+| `src/shared/fonts/` | Fredoka and Figtree, as in the app (SIL Open Font License, `OFL.txt`). Shop-page cards get them from the service worker as data, so shops can't block them or see the extension's files |
 
 Differences from the Safari extension, on purpose:
 

@@ -283,6 +283,8 @@ async function syncAllSites() {
   const on = await chrome.permissions.contains({ origins: ALL_SITES });
   const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ['all-sites'] });
   if (on && !existing.length) await chrome.scripting.registerContentScripts([allSitesScript()]);
+  // After an update the file list can change (0.6.0 added mascot.js): keep the registered one in step.
+  if (on && existing.length && existing[0].js.join() !== allSitesScript().js.join()) await chrome.scripting.updateContentScripts([allSitesScript()]);
   if (!on && existing.length) await chrome.scripting.unregisterContentScripts({ ids: ['all-sites'] });
   return { ok: true, on };
 }
@@ -447,7 +449,24 @@ chrome.notifications.onClicked.addListener((nid) => {
 });
 
 // Messages from the cards and the extension's pages.
+// The app's fonts for the cards on shop pages, sent as data so a shop's rules can't block them and
+// shop pages can't see the extension's files. Read once per service worker.
+const FONT_FILES = ['fredoka-latin-600-normal', 'fredoka-latin-700-normal', 'figtree-latin-500-normal', 'figtree-latin-700-normal', 'figtree-latin-800-normal'];
+let fontCache = null;
+async function fonts() {
+  if (!fontCache) {
+    fontCache = Promise.all(FONT_FILES.map(async (name) => {
+      const buf = new Uint8Array(await (await fetch(chrome.runtime.getURL(`src/shared/fonts/${name}.woff2`))).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { name, data: btoa(bin) };
+    })).catch((e) => { fontCache = null; throw e; });
+  }
+  return { ok: true, fonts: await fontCache };
+}
+
 const handlers = {
+  fonts,
   wait: answerWait,
   checkout,
   moment,

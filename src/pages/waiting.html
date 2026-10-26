@@ -11,14 +11,23 @@
     .list { display: flex; flex-direction: column; gap: 10px; }
     .ticket .main b { font-size: 17px; }
     .ticket.focus { outline: 3px solid var(--blue-l); outline-offset: 3px; }
-    .empty { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; }
+    .empty { background: #12153A; border: 1.5px dashed #2E3374; border-radius: 20px; padding: 18px 18px 18px 92px; position: relative; min-height: 96px; display: flex; align-items: center; }
+    .empty::before { content: ""; position: absolute; left: 16px; top: 50%; width: 62px; height: 62px; transform: translateY(-50%); background: url("../shared/art/bubble.webp") center/contain no-repeat;
+      filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff); }
+    .ticket .stub { width: 104px; }
+    .ticket::before, .ticket::after { right: 97px; }
   </style>
 </head>
 <body>
   <main>
     <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</div>
-    <h1>Waiting room</h1>
-    <p class="muted">Baskets you parked wait here till they're ready. Then you decide: open the basket, or let it go. Both are fine.</p>
+    <header class="hero">
+      <span class="sticker"><img src="../shared/art/ticket.webp" alt="" width="104" height="104"></span>
+      <div>
+        <h1>Waiting room</h1>
+        <p class="muted">Baskets you parked wait here till they're ready. Then you decide: open the basket, or let it go. Both are fine.</p>
+      </div>
+    </header>
     <div class="list" id="list"></div>
     <p class="empty muted" id="empty" hidden>Nothing waiting. At a checkout, choose "Park the basket till morning" and it appears here.</p>
   </main>

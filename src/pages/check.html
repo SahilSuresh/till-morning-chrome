@@ -10,6 +10,10 @@
     h1 { font-size: 28px; }
     h2 { font-size: 18px; margin-bottom: 6px; }
     ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .lead { margin: 8px 0 0; color: var(--t2); font-size: 16px; }
+    #shop { color: var(--blue-l); word-break: break-word; }
+    #foundbox { border-color: rgba(255,201,77,.45); background: linear-gradient(180deg, rgba(255,201,77,.12), rgba(255,201,77,.04)), var(--surface); }
+    .found li { background: rgba(255,201,77,.08); border-radius: 12px; padding: 7px 10px; }
     li p { margin: 4px 0 0; color: var(--t2); }
     .found li { list-style: none; margin-left: -20px; }
     .found li::before { content: "! "; color: var(--amber); font-weight: 800; }
@@ -19,7 +23,10 @@
 <body>
   <main>
     <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning · shop check</div>
-    <h1>Check <span id="shop">this shop</span> yourself</h1>
+    <header class="hero">
+      <span class="sticker"><img src="../shared/art/shieldm.webp" alt="" width="104" height="104"></span>
+      <div><h1>Check <span id="shop">this shop</span> yourself</h1><p class="lead">Five checks, about five minutes. You know your shop best.</p></div>
+    </header>
     <section class="card" id="foundbox" hidden>
       <h2>What Till Morning noticed</h2>
       <ol class="found" id="found"></ol>
@@ -27,7 +34,7 @@
     </section>
     <section class="card">
       <h2>Five checks, about five minutes</h2>
-      <ol>
+      <ol class="steps">
         <li><b>Look the company up.</b>
           <p>A UK shop should show a company name and number. Search for it on <a id="ch" target="_blank" rel="noopener">Companies House</a>. No company, or one that was set up last month, is a reason to stop.</p></li>
         <li><b>Read recent reviews.</b>

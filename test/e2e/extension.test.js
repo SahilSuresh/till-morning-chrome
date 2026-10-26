@@ -100,12 +100,16 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);
   assert.match(c.text, /Park the basket till morning/);
   assert.match(c.text, /Nothing is sent anywhere/);
+  assert.match(c.html, /class="mascot mood-calm"/, 'the mascot is on the card');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'checkout-card.png') });
 
   await c.click('[data-act="park"]');
   await page.waitForTimeout(500);
   const after = await card(page);
   assert.match(after.text, /Parked\. Sleep on it\./);
+  assert.match(after.html, /class="mascot mood-sleepy"/, 'the mascot goes to sleep');
+  // The app's fonts reach the page as data, under names no shop uses.
+  assert.ok(await page.evaluate(() => [...document.fonts].some((f) => /TM Fredoka/.test(f.family) && f.status === 'loaded')), 'the card has the app font');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'parked.png') });
 
   const parked = await storage('parked');

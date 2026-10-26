@@ -154,7 +154,14 @@ async function card(page) {
     const [x1, y1, , , x3, y3] = model.content;
     await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
   };
-  return { text, click, done: () => cdp.detach() };
+  // The card's box, for a screenshot of just the card (the store images use it).
+  const box = async (selector = '.card') => {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: shadow.nodeId, selector });
+    const { model } = await cdp.send('DOM.getBoxModel', { nodeId });
+    const [x1, y1, , , x3, y3] = model.border;
+    return { x: x1, y: y1, width: x3 - x1, height: y3 - y1 };
+  };
+  return { text, click, box, done: () => cdp.detach() };
 }
 async function cardMatching(page, re, ms = 10000) {
   const end = Date.now() + ms;
@@ -180,14 +187,19 @@ test('a fake shop: the checkout card checks it, then warns before you pay', asyn
   assert.match(c.text, /Nike/);
   assert.match(c.text, /and \d+ more Leave this shop Show me how to check I trust this shop, carry on/);
   assert.match(c.text, /Risk signals, not proof\. Checked on this computer\./);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'scam-card.png') });
+  if (SHOTS) {
+    await page.screenshot({ path: path.join(SHOTS, 'scam-card.png') });
+    await page.waitForTimeout(700); // let the card's pop-in finish
+    await page.screenshot({ path: path.join(SHOTS, 'scam-card-only.png'), clip: await c.box() });
+  }
 
   // It read the shop's own pages (home, a product, policies), without your cookies...
-  const read = shopLog.filter((r) => r.path !== '/checkouts/c1');
+  // (Chrome's own /favicon.ico request for the tab can land late, so it isn't counted.)
+  const read = shopLog.filter((r) => r.path !== '/checkouts/c1' && r.path !== '/favicon.ico');
   assert.ok(read.some((r) => r.path === '/'));
   assert.ok(read.some((r) => r.path.startsWith('/products/')));
   assert.ok(read.some((r) => r.path.startsWith('/policies/') || r.path.startsWith('/pages/')));
-  assert.ok(read.length <= 7);
+  assert.ok(read.length <= 7, JSON.stringify(read.map((r) => r.path)));
   assert.ok(read.every((r) => r.cookie === null), 'fetched without cookies');
   // ...and told the registry only the domain.
   assert.deepEqual(registryLog.filter((u) => !u.endsWith('/rdap/dns.json')), ['https://rdap.verisign.com/com/v1/domain/trainer-outlet-uk.com']);

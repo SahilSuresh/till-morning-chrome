@@ -1,6 +1,6 @@
 {
   "name": "till-morning-chrome",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "description": "Till Morning for Chrome: a pause and a scam check at checkout. Reads pages on this computer only.",
   "scripts": {

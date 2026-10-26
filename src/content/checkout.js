@@ -27,85 +27,141 @@
   const { money, pounds } = rules;
 
   // ---- The card ----------------------------------------------------------------------------------
+  const D = '"TM Fredoka", "Fredoka", "SF Pro Rounded", ui-rounded, system-ui, sans-serif';
   const css = `
     :host { all: initial; }
-    .dim { position: fixed; inset: 0; background: rgba(6,6,28,.45); z-index: 2147483646; animation: fade .25s ease-out; }
-    .card { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; width: 360px; max-width: calc(100vw - 40px);
-      max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; background: #15183F; color: #F3F2FF;
-      border: 1.5px solid #2E3374; border-radius: 24px; padding: 16px 18px; box-shadow: 0 20px 40px -12px rgba(0,0,0,.6);
-      font: 500 15px/1.45 "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif; animation: up .34s cubic-bezier(.2,.8,.2,1); }
-    .brand { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: #8A8EC6; }
-    .dot { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg,#5B76FF,#4361FF); display: grid; place-items: center; color: #fff; font-size: 12px; }
-    .x { margin-left: auto; background: none; border: 0; color: #8A8EC6; font-size: 18px; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
-    h2 { margin: 10px 0 0; font: 600 21px/1.15 "Fredoka", "SF Pro Rounded", ui-rounded, system-ui, sans-serif; }
+    .dim { position: fixed; inset: 0; background: rgba(6,6,28,.5); z-index: 2147483646; animation: fade .25s ease-out; }
+    .card { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; width: 368px; max-width: calc(100vw - 40px);
+      max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; color: #F3F2FF;
+      background: radial-gradient(1.2px 1.2px at 14% 12%, rgba(255,255,255,.7), transparent 60%), radial-gradient(1px 1px at 58% 7%, rgba(255,255,255,.5), transparent 60%),
+        radial-gradient(1.3px 1.3px at 40% 20%, rgba(201,211,255,.55), transparent 60%),
+        radial-gradient(130% 230px at 50% 0%, rgba(124,92,255,.38), transparent 72%), #14173F;
+      border: 1.5px solid #2E3374; border-radius: 26px; padding: 16px 18px 14px;
+      box-shadow: 0 6px 0 #0A0C26, 0 26px 50px -14px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.07);
+      font: 500 15px/1.45 "TM Figtree", "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+      animation: up .5s cubic-bezier(.34,1.56,.64,1); }
+    .card.alarm { border-color: rgba(255,143,120,.6); background: radial-gradient(130% 230px at 50% 0%, rgba(255,90,78,.32), transparent 72%), #1A1640;
+      box-shadow: 0 6px 0 #3A1420, 0 26px 50px -14px rgba(0,0,0,.7), 0 0 0 4px rgba(255,90,78,.12); }
+    .brand { display: flex; align-items: center; gap: 8px; font: 600 13.5px ${D}; color: #B4B6E4; letter-spacing: .01em; }
+    .dot { width: 24px; height: 24px; flex: none; border-radius: 7px; background: linear-gradient(135deg,#5B76FF,#4361FF); box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
+    .x { margin-left: auto; background: rgba(255,255,255,.08); border: 0; color: #B4B6E4; font-size: 17px; line-height: 1; cursor: pointer; width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; }
+    .x:hover { background: rgba(255,255,255,.16); color: #fff; }
+    .face { position: absolute; top: 50px; right: 14px; width: 74px; height: 74px; display: grid; place-items: center; pointer-events: none; }
+    .face::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(92,112,255,.55), rgba(139,92,246,.2) 58%, transparent); }
+    .alarm .face::before { background: radial-gradient(closest-side, rgba(255,90,78,.5), rgba(255,143,120,.16) 58%, transparent); }
+    .face svg { position: relative; animation: pop .6s cubic-bezier(.34,1.56,.64,1) .1s both, float 4.2s ease-in-out .8s infinite; }
+    .has-face > h2:first-of-type { padding-right: 80px; min-height: 64px; }
+    .x { position: relative; z-index: 1; }
+    h2 { margin: 12px 0 0; font: 600 22px/1.15 ${D}; letter-spacing: -.01em; }
     p { margin: 6px 0 0; color: #B4B6E4; font-size: 14.5px; }
-    .rule { margin-top: 12px; background: #1C2057; border-radius: 18px; padding: 12px 14px; }
+    .rule { margin-top: 12px; background: #1C2057; border: 1px solid #262A66; border-radius: 18px; padding: 12px 14px; }
     .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
     .row + .row { margin-top: 4px; }
     .lab { font-size: 13.5px; color: #B4B6E4; font-weight: 700; }
-    .val { font: 600 16px "Fredoka", ui-rounded, system-ui, sans-serif; }
-    .big { font: 600 20px "Fredoka", ui-rounded, system-ui, sans-serif; color: #93A5FF; }
-    .when { text-align: right; font-size: 13px; color: #B4B6E4; font-weight: 600; }
-    .small { font-size: 12.5px; color: #B4B6E4; font-weight: 600; }
+    .val { font: 600 17px ${D}; }
+    .big { font: 700 22px ${D}; color: #93A5FF; }
+    .when { text-align: right; font-size: 13px; color: #B4B6E4; font-weight: 700; }
+    .small { font-size: 12.5px; color: #B4B6E4; font-weight: 700; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .chip { background: #C4B5FD; color: #14163A; border-radius: 99px; padding: 3px 9px; font-size: 11.5px; font-weight: 800; }
-    .bar { position: relative; height: 8px; margin: 10px 0 6px; border-radius: 99px; background: #2A2F72; overflow: hidden; display: flex; }
+    .chip { background: #C4B5FD; color: #14163A; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 800; box-shadow: 0 2px 0 #8B6FE0; }
+    .bar { position: relative; height: 10px; margin: 10px 0 6px; border-radius: 99px; background: #2A2F72; overflow: hidden; display: flex; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
     .bar i { display: block; height: 100%; }
-    .bar .spent { background: #93A5FF; }
+    .bar .spent { background: linear-gradient(90deg,#93A5FF,#C4B5FD); }
     .bar .basket { background: repeating-linear-gradient(45deg,#FF8A7A 0 5px,#E86A5A 5px 10px); }
-    .bar.full .spent { background: #FFB45C; }
-    .pill { background: rgba(255,138,122,.18); color: #FFB3A8; border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
+    .bar.full .spent { background: linear-gradient(90deg,#FFC94D,#FF9E6A); }
+    .pill { background: rgba(255,138,122,.18); color: #FFB3A8; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
     .ok { color: #6EE7B7; }
-    .note { margin-top: 10px; font-size: 13px; color: #B4B6E4; background: rgba(139,92,246,.18); border-radius: 12px; padding: 8px 10px; }
+    .note { margin-top: 10px; font-size: 13px; color: #B4B6E4; background: rgba(139,92,246,.18); border: 1px solid rgba(196,181,253,.25); border-radius: 14px; padding: 9px 11px; }
     .note b { color: #F3F2FF; }
-    .plan .chip { background: #2E3374; color: #F3F2FF; }
+    .plan .chip { background: #2E3374; color: #F3F2FF; box-shadow: none; }
     button { font: inherit; border: 0; cursor: pointer; }
-    button:focus-visible { outline: 2px solid #93A5FF; outline-offset: 2px; }
-    .main { margin-top: 14px; width: 100%; padding: 12px; border-radius: 99px; background: linear-gradient(180deg,#5B76FF,#4361FF); color: #fff;
-      font: 600 16px "Fredoka", ui-rounded, system-ui, sans-serif; box-shadow: 0 4px 0 #2A3BC0; }
-    .main:active { transform: translateY(3px); box-shadow: 0 1px 0 #2A3BC0; }
-    .second { margin-top: 10px; width: 100%; padding: 11px; border-radius: 99px; background: #1E2256; color: #F3F2FF; border: 1.5px solid #282C68;
-      font: 600 15px "Fredoka", ui-rounded, system-ui, sans-serif; box-shadow: 0 3px 0 #282C68; }
+    button:focus-visible { outline: 2.5px solid #93A5FF; outline-offset: 2px; }
+    .main, .second { display: block; transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s, filter .18s; }
+    .main { margin-top: 14px; width: 100%; padding: 13px; border-radius: 99px; background: linear-gradient(180deg,#5B76FF,#4361FF); color: #fff;
+      font: 600 17px ${D}; letter-spacing: .01em; box-shadow: 0 5px 0 #2A3BC0, 0 12px 24px -10px rgba(67,97,255,.8); }
+    .main:hover, .second:hover { transform: translateY(-1px); filter: brightness(1.07); }
+    .main:active { transform: translateY(4px); box-shadow: 0 1px 0 #2A3BC0; }
+    .second { margin-top: 12px; width: 100%; padding: 11px; border-radius: 99px; background: #1E2256; color: #F3F2FF; border: 1.5px solid #282C68;
+      font: 600 16px ${D}; box-shadow: 0 4px 0 #282C68; }
+    .second:active { transform: translateY(3px); box-shadow: 0 1px 0 #282C68; }
     .ghost { margin-top: 8px; width: 100%; padding: 6px; background: transparent; color: #93A5FF; font-size: 14px; font-weight: 700; }
-    .ghost[disabled] { color: #8A8EC6; cursor: default; }
+    .ghost:hover { color: #C9D3FF; text-decoration: underline; }
+    .ghost[disabled] { color: #8A8EC6; cursor: default; text-decoration: none; }
     .fine { margin: 8px 0 0; font-size: 12px; color: #8A8EC6; text-align: center; }
-    .check { margin-top: 12px; border-radius: 14px; padding: 9px 12px; font-size: 13px; font-weight: 600; background: #1C2057; color: #B4B6E4; }
+    .check { margin-top: 12px; border-radius: 16px; padding: 10px 12px; font-size: 13px; font-weight: 600; background: #1C2057; border: 1px solid #262A66; color: #B4B6E4; }
     .check b { color: #F3F2FF; }
+    .check.ok { background: rgba(94,233,181,.09); border-color: rgba(94,233,181,.32); }
     .check.ok b { color: #6EE7B7; }
-    .check.look { background: rgba(255,201,77,.12); }
+    .check.look { background: rgba(255,201,77,.10); border-color: rgba(255,201,77,.38); }
     .check.look b { color: #FFC94D; }
     .check ul, .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
     .check li { margin-top: 3px; }
     .check li::before { content: "! "; color: #FFC94D; font-weight: 800; }
-    .reasons li { display: flex; gap: 8px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; }
-    .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: rgba(255,143,120,.2); color: #FF8F78; display: grid; place-items: center; font-size: 11px; font-weight: 900; }
+    .reasons li { display: flex; gap: 10px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; background: rgba(255,90,78,.08); border-radius: 12px; padding: 7px 10px; }
+    .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: #FF5A4E; color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 900; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
     .link { background: none; padding: 0; margin-top: 6px; color: #93A5FF; font-weight: 700; font-size: 13px; text-decoration: underline; }
-    .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 4px 0 #B84A36; color: #2A0E08; }
+    .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 5px 0 #B84A36, 0 12px 24px -10px rgba(240,113,90,.8); color: #2A0E08; }
+    .main.danger:active { box-shadow: 0 1px 0 #B84A36; }
     .pulse { animation: pulse 1.2s ease-in-out infinite; }
+    .pulse::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #93A5FF; vertical-align: 1px; }
     @keyframes pulse { 50% { opacity: .55; } }
-    .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.35); }
+    .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.38); }
     .fit .lab { color: #FFC94D; }
     .fit p { margin-top: 4px; font-size: 14px; }
     .fit p b { color: #F3F2FF; }
     .types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     .types span { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #1E2256; color: #8A8EC6; border: 1.5px solid #282C68; }
     .types span.on { background: #C4B5FD; color: #14163A; border-color: #C4B5FD; }
-    .done { text-align: center; }
-    .moon { font-size: 40px; margin-top: 4px; }
-    @keyframes up { from { transform: translateY(16px); opacity: .6; } }
+    .done { text-align: center; padding-top: 22px; }
+    .done::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 150px; pointer-events: none;
+      background: radial-gradient(3px 3px at 18% 30%, #FFD46E, transparent 70%), radial-gradient(2.5px 2.5px at 82% 24%, #C4B5FD, transparent 70%),
+        radial-gradient(3px 3px at 72% 58%, #5EE9B5, transparent 70%), radial-gradient(2px 2px at 26% 66%, #93A5FF, transparent 70%),
+        radial-gradient(2px 2px at 90% 70%, #FF8FA3, transparent 70%), radial-gradient(2.5px 2.5px at 10% 54%, #fff, transparent 70%); animation: fade .8s ease-out; }
+    .done h2 { margin-top: 6px; }
+    .moon { position: relative; display: inline-grid; place-items: center; width: 112px; height: 112px; }
+    .moon::before { content: ""; position: absolute; inset: -10%; border-radius: 50%; background: radial-gradient(closest-side, rgba(92,112,255,.55), rgba(139,92,246,.2) 58%, transparent); }
+    .moon svg { position: relative; animation: pop .65s cubic-bezier(.34,1.56,.64,1) both, float 4.2s ease-in-out .8s infinite; }
+    .done .main { background: #fff; color: #2730C9; box-shadow: 0 5px 0 #B9C2FF, 0 12px 24px -10px rgba(255,255,255,.5); }
+    @keyframes up { from { transform: translateY(24px) scale(.96); opacity: 0; } }
     @keyframes fade { from { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .dim, .card, .pulse { animation: none; } }
+    @keyframes pop { from { transform: scale(.4) rotate(-8deg); opacity: 0; } }
+    @keyframes float { 50% { transform: translateY(-6px); } }
+    @media (prefers-reduced-motion: reduce) { .dim, .card, .pulse, .face svg, .moon svg, .done::before { animation: none; } .main, .second { transition: none; } }
   `;
 
   // Puts a card on the page in a closed shadow root, so the shop's styles and scripts can't reach it.
-  function mount(html, { label, modal = true, onClose = () => {} }) {
+  // The app's fonts, added to the page once as data (see fonts() in the service worker), under names
+  // no shop uses. Until they arrive, or if they can't, the card uses the system's rounded font.
+  let fontsAsked = false;
+  function loadFonts() {
+    if (fontsAsked || typeof FontFace === 'undefined') return;
+    fontsAsked = true;
+    ask({ type: 'fonts' }).then((r) => {
+      if (!r || !r.ok) return;
+      for (const f of r.fonts) {
+        try {
+          const [family, , weight] = f.name.split('-');
+          const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+          document.fonts.add(new FontFace(family === 'fredoka' ? 'TM Fredoka' : 'TM Figtree', bytes.buffer, { weight }));
+        } catch (e) { /* the card keeps the system font */ }
+      }
+    });
+  }
+
+  // The mascot's face for each moment; the done screen's icon picks one too.
+  const draw = (mood, size) => (TM.mascot ? TM.mascot(mood, { size }) : '');
+  const face = (mood) => `<div class="face">${draw(mood, 74)}</div>`;
+  const DONE_MOODS = { '🌙': 'sleepy', '✓': 'happy', '↩': 'calm' };
+
+  function mount(html, { label, modal = true, onClose = () => {}, mood = 'calm' }) {
+    loadFonts();
     const root = document.createElement('div');
     root.setAttribute('data-till-morning', '');
     const shadow = root.attachShadow({ mode: 'closed' });
     const LOGO = 'data:image/png;base64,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';
     const brand = (what = host) => `<div class="brand"><span class="dot" style="background:url(${LOGO}) center/cover,linear-gradient(135deg,#5B76FF,#4361FF)" aria-hidden="true"></span> Till Morning · ${esc(what)}<button class="x" data-act="close" aria-label="Close">×</button></div>`;
     shadow.innerHTML = `<style>${css}</style>${modal ? '<div class="dim"></div>' : ''}
-      <div class="card" role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${esc(label)}">${brand()}${html}</div>`;
+      <div class="card has-face${mood === 'alarm' ? ' alarm' : ''}" role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${esc(label)}">${brand()}${face(mood)}${html}</div>`;
     document.documentElement.appendChild(root);
     const card = shadow.querySelector('.card');
     let closed = false;
@@ -121,8 +177,9 @@
     };
     document.addEventListener('keydown', onKey, true);
     const done = (title, body, icon = '🌙') => {
+      card.classList.remove('has-face', 'alarm');
       card.classList.add('done');
-      card.innerHTML = `<div class="moon">${icon}</div><h2>${esc(title)}</h2><p>${esc(body)}</p><button class="main" data-act="close">Close</button>`;
+      card.innerHTML = `<div class="moon">${draw(DONE_MOODS[icon] || 'happy', 96)}</div><h2>${esc(title)}</h2><p>${esc(body)}</p><button class="main" data-act="close">Close</button>`;
       card.querySelector('.main').focus();
     };
     const on = (handlers) =>
@@ -134,9 +191,13 @@
         if (handlers[b.dataset.act]) handlers[b.dataset.act](b);
       });
     // Swap what the card says, keeping the card where it is.
-    const render = (inner, what) => {
+    let current = mood;
+    const render = (inner, what, m = current) => {
+      current = m;
       card.classList.remove('done');
-      card.innerHTML = brand(what) + inner;
+      card.classList.add('has-face');
+      card.classList.toggle('alarm', m === 'alarm');
+      card.innerHTML = brand(what) + face(m) + inner;
     };
     return { shadow, card, close, done, on, render, isOpen: () => !closed };
   }
@@ -307,10 +368,11 @@
     if (checking) html = html.replace('Nothing is sent anywhere.', "Only the shop's web address is looked up.");
     const pending = checking ? '<div class="check pulse" data-check>Checking this shop…</div>' : '';
     const withCheck = (row) => html.replace('</h2>', `</h2>${row}`);
-    const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back') });
+    const mood = w.noBuy || w.night ? 'sleepy' : over ? 'hmm' : 'calm';
+    const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back'), mood });
     const payload = { price: total, items, host, url: location.href, what };
     let check = null;
-    const backToBasket = () => { c.render(withCheck(check && check.level !== 'high' ? checkRow(check) : '')); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
+    const backToBasket = () => { c.render(withCheck(check && check.level !== 'high' ? checkRow(check) : ''), undefined, mood); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
     c.on({
       leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
       howto: () => check && ask({ type: 'howto', domain: check.domain, reasons: check.all || check.reasons, level: check.level }),
@@ -358,7 +420,7 @@
       // A likely scam matters more than the basket: the warning takes over the card, or comes back
       // if the card was already closed.
       if (c.isOpen()) {
-        c.render(scamCard(r), 'shop check');
+        c.render(scamCard(r), 'shop check', 'alarm');
         c.shadow.querySelector('.main').focus({ preventScroll: true });
       } else {
         showScam(r);
@@ -405,17 +467,17 @@
   // A warning stays until you choose; a clean result goes away on its own.
   async function freeCheck() {
     const c = mount('', { label: 'Till Morning shop check', modal: false });
-    c.render('<div class="check pulse">Checking this shop…</div>', 'shop check');
+    c.render('<div class="check pulse">Checking this shop…</div>', 'shop check', 'calm');
     const r = await shopCheck();
     if (!c.isOpen()) return r && r.ok && r.level === 'high' ? showScam(r) : undefined;
     if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') return c.close();
     if (r.level === 'high') {
-      c.render(scamCard(r), 'shop check');
+      c.render(scamCard(r), 'shop check', 'alarm');
       c.on(scamActions(r, c));
       c.shadow.querySelector('.main').focus({ preventScroll: true });
       return;
     }
-    c.render(`${checkRow(r)}<button class="link" data-act="plans">The pause is off. See plans</button>`, 'shop check');
+    c.render(`${checkRow(r)}<button class="link" data-act="plans">The pause is off. See plans</button>`, 'shop check', r.level === 'look' ? 'hmm' : 'happy');
     c.on({ ...scamActions(r, c), plans: () => ask({ type: 'openPlan' }) });
     if (r.level !== 'look') {
       let touched = false;
@@ -427,8 +489,8 @@
 
   // The warning on its own, when the checkout card was closed before the check finished.
   function showScam(r) {
-    const c = mount(scamCard(r), { label: 'Till Morning shop check' });
-    c.render(scamCard(r), 'shop check');
+    const c = mount(scamCard(r), { label: 'Till Morning shop check', mood: 'alarm' });
+    c.render(scamCard(r), 'shop check', 'alarm');
     c.on(scamActions(r, c));
     c.shadow.querySelector('.main').focus({ preventScroll: true });
   }
@@ -472,7 +534,7 @@
       <button class="second" data-act="not">Not an order</button>
       ${o.plan ? `<button class="ghost" data-act="full">I paid in full, not with ${esc(o.payLater)}</button>` : ''}
       <p class="fine">Read from this page, on this computer.${o.plan ? ` Dates are about right; ${esc(o.payLater)}'s app has the exact ones.` : ''}</p>`;
-    const c = mount(html, { label: 'Till Morning: order counted', modal: false });
+    const c = mount(html, { label: 'Till Morning: order counted', modal: false, mood: 'happy' });
     c.on({
       not: async () => {
         const f = await ask({ type: 'fixOrder', id: o.id, status: 'not-order' });

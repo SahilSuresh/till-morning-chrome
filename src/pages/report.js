@@ -28,7 +28,7 @@ async function render() {
   $('later').textContent = r.stillToPay.amount > 0 ? `Still to pay later ${pounds(r.stillToPay.amount)}` : '';
 
   $('types').innerHTML = r.byType.length
-    ? r.byType.map((t) => `<div class="line"><span>${esc(t.type)}</span><b>${pounds(t.amount)}</b></div>`).join('')
+    ? r.byType.map((t) => `<div class="line type" data-type="${esc(t.type)}" style="--share:${r.total > 0 ? Math.round((t.amount / r.total) * 100) : 0}%"><span>${esc(t.type)}</span><b>${pounds(t.amount)}</b></div>`).join('')
     : '<div class="line muted"><span>Nothing counted yet.</span></div>';
 
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -41,7 +41,15 @@ async function renderMeter(s) {
   link.href = b > 0 ? '../pages/report.html' : '../pages/report.html#budget';
 }
 
+// Hello, as the app says it, by the time of day.
+function greet() {
+  const h = new Date().getHours();
+  document.getElementById('greet').textContent =
+    h < 5 ? 'Up late?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 23 ? 'Good evening' : 'Up late?';
+}
+
 async function render() {
+  greet();
   const list = ticket.sortTickets(await store.parked());
   const waiting = list.filter((p) => p.status === 'waiting' || p.status === 'ready');
   document.getElementById('count').textContent = waiting.length ? `${waiting.length} waiting` : '';
@@ -51,6 +59,7 @@ async function render() {
   renderPlan();
   renderMeter(s);
   document.getElementById('night').checked = s.nightLock.on;
+  document.getElementById('nightpill').hidden = !s.nightLock.on;
   document.getElementById('wage').value = s.wage;
 }
 
@@ -63,6 +72,7 @@ document.getElementById('list').addEventListener('click', async (e) => {
 document.getElementById('night').addEventListener('change', async (e) => {
   const s = await store.settings();
   store.saveSettings({ nightLock: { ...s.nightLock, on: e.target.checked } });
+  document.getElementById('nightpill').hidden = !e.target.checked;
 });
 document.getElementById('wage').addEventListener('change', (e) => {
   const v = parseFloat(e.target.value);
