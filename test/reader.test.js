@@ -81,3 +81,53 @@ test('finds the order number on a thank-you page, and only there', () => {
   assert.equal(reader.orderRef('Your order reference is AB-12345.'), 'AB-12345');
   assert.equal(reader.orderRef('Enter your order number below'), null);
 });
+
+test('"Total (excluding delivery)" is still the total, on one line or three', () => {
+  assert.equal(reader.findTotal(lines('My bag (2 item)\n£17.00\nTotal (excluding delivery):\n£17.00')), 17);
+  assert.equal(reader.findTotal(lines('Summary\nTotal\n(Excluding delivery)\n£17.50\nCheckout securely')), 17.5);
+  assert.equal(reader.findTotal(lines('Total inc. VAT £20.00')), 20);
+  // A delivery or savings line stays out, brackets or not.
+  assert.equal(reader.findTotal(lines('Delivery total (inc VAT) £3.99')), null);
+  assert.equal(reader.findTotal(lines('Total savings (£5)\n£5.00')), null);
+});
+
+test('order confirmation addresses of the 30 big shops', () => {
+  const at = (u) => { const x = new URL(u); return reader.CONFIRM_PATH.test(x.pathname + x.search); };
+  // Seen in the shops' own code on 26 Oct 2026.
+  for (const u of [
+    'https://checkout.boohoo.com/order-confirmation/12345678',
+    'https://www.selfridges.com/GB/en/app/checkout/order-confirmation/123456',
+    'https://www.marksandspencer.com/MSResOrderConfirmationCmd?storeId=10151',
+    'https://www.primark.com/en-gb/order-confirmation',
+    'https://www.zara.com/uk/en/shop/123/order/confirmation',
+    'https://www.just-eat.co.uk/order-confirmation',
+    'https://www.next.co.uk/secure/checkout/complete',
+    'https://deliveroo.co.uk/orders/123456/status',
+    'https://www.ubereats.com/gb/orders/5c1f0a3e-1d2b-4c5d-9e8f-0a1b2c3d4e5f',
+    'https://www.jdsports.co.uk/confirmation',
+    'https://www.nike.com/gb/checkout/confirmation',
+    'https://www.shein.co.uk/pay/result/success?billno=ABC123',
+    'https://www.temu.com/bgp_guest_pay_success.html',
+  ]) assert.ok(at(u), u);
+  for (const u of ['https://www.jdsports.co.uk/cart/', 'https://www.selfridges.com/GB/en/app/checkout/secure', 'https://pay.prettylittlething.com/checkout']) assert.ok(!at(u), u);
+});
+
+test('saved pages from the 30 big shops read as they did on the page', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.join(__dirname, 'fixtures', 'shops', 'text');
+  const read = (f) => { const [url, ...rest] = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'); return reader.readPage(url, rest.join('\n')); };
+  // [file, total, items]: what the page itself showed as the total and the number of things.
+  for (const [f, total, items] of [
+    ['boohoo-basket.txt', 7.99, 2], ['plt-basket.txt', 10.29, 2], ['jd-basket.txt', 27, 2], ['jd-checkout.txt', 27, 2],
+    ['ms-basket.txt', 17.5, 2], ['primark-basket.txt', 17, 2], ['selfridges-basket.txt', 17, 2], ['selfridges-checkout2.txt', 17, 2],
+    // Sign-in and guest steps show no total, and Lookfantastic's basket shows only a subtotal: no card.
+    ['boohoo-checkout.txt', null, undefined], ['plt-checkout.txt', null, undefined], ['lookfantastic-checkout.txt', null, undefined],
+    ['lookfantastic-basket.txt', null, 2],
+  ]) {
+    const r = read(f);
+    assert.equal(r.total, total, f);
+    assert.equal(r.items, items, f);
+    assert.notEqual(r.kind, 'confirmation', f);
+  }
+});

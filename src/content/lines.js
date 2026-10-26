@@ -13,7 +13,8 @@
   // Lines of a basket summary that aren't things you bought.
   const SUMMARY = /^(sub-?total|total|delivery|postage|shipping|vat|tax|discount|promo|voucher|gift card|you save|savings|order total|estimated)/i;
   // Words in a line that aren't its name.
-  const NOT_NAME = /^(remove|delete|edit|change|save for later|move to|add to|wishlist|qty|quantity|size|colou?r|in stock|only \d|free|each|delivery|returns?|sold by|dispatched|arrives|£|\d)/i;
+  // A name can start with a number ("0-18mths | Cable Knit Jumper", "2 Pack Claws"); a count can't.
+  const NOT_NAME = /^(remove|delete|edit|change|save for later|move to|add to|wishlist|qty|quantity|size|colou?r|in stock|only \d|free|each|delivery|returns?|sold by|dispatched|arrives|£|\d+\s*(items?\b|x\b|×)|\d[\d\s.,]*$)/i;
 
   // A tile that offers to add something isn't in the basket ("You might also like").
   const OFFER = /add to (bag|basket|cart|trolley)|quick (add|view|shop)|you (might|may) also like/i;
@@ -79,15 +80,28 @@
     return m ? Number(m[1]) : 1;
   }
 
+  const words = (t) => new Set(String(t).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+
   function nameOf(el) {
     const ok = (t) => t.length >= 3 && /[a-z]{3}/i.test(t) && !amounts(t).length && !NOT_NAME.test(t);
-    const links = [...el.querySelectorAll('a[href]')].map((a) => clean(a.innerText)).filter(ok);
-    if (links.length) return links.sort((a, b) => b.length - a.length)[0].slice(0, 80);
-    const heads = [...el.querySelectorAll('h1, h2, h3, h4, h5, [class*="name" i], [class*="title" i]')].map((h) => clean(h.innerText)).filter(ok);
-    if (heads.length) return heads[0].slice(0, 80);
+    const texts = (els) => els.map((e) => clean(e.innerText)).filter(ok);
+    // Text the shop marks as the brand ("MIMI & LULA" at Selfridges) is never the name.
+    const brands = new Set(texts([...el.querySelectorAll('[class*="brand" i], [data-testid*="brand" i], [data-test-id*="brand" i]')]));
+    const notBrand = (t) => !brands.has(t);
+    const links = texts([...el.querySelectorAll('a[href]')]).filter(notBrand).sort((a, b) => b.length - a.length);
+    const heads = texts([...el.querySelectorAll('h1, h2, h3, h4, h5, [class*="name" i], [class*="title" i], [data-testid*="name" i], [data-testid*="title" i], [data-test-id*="title" i]')]).filter(notBrand);
     // A row with no link or heading: its text without the prices ("Satin midi dress £31.01").
-    const line = String(el.innerText || '').split('\n').map((t) => clean(t.replace(MONEY, ' '))).find(ok);
-    return line ? line.slice(0, 80) : null;
+    const rows = String(el.innerText || '').split('\n').map((t) => clean(t.replace(MONEY, ' '))).filter(ok);
+    const first = links[0] || heads[0] || rows.find(notBrand) || rows[0];
+    if (!first) return null;
+    // A brand on a line of its own ("boohoo") isn't the name either. The picture's alt text and the
+    // product link say which words are: the text that shares most of them wins.
+    const hint = words([...el.querySelectorAll('img[alt]')].map((im) => im.alt).join(' ') + ' ' +
+      [...el.querySelectorAll('a[href]')].map((a) => { try { return decodeURIComponent(a.pathname); } catch (e) { return a.pathname; } }).join(' '));
+    const score = (t) => [...words(t)].filter((w) => hint.has(w)).length;
+    let best = first;
+    for (const t of [...links, ...heads, ...rows.filter(notBrand)]) if (score(t) > score(best)) best = t;
+    return best.slice(0, 80);
   }
 
   // The price of one line: the last price that isn't struck through or a saving. With a quantity
@@ -112,6 +126,14 @@
     let a = el.parentElement;
     for (let i = 0; a && i < 5 && a.childElementCount < 2; i++) a = a.parentElement;
     return a;
+  }
+
+  // When each line has a wrapper of its own (boohoo, Selfridges, M&S), the lines meet higher up:
+  // the nearest box that also holds another line.
+  function sharedKey(el, all) {
+    let a = el.parentElement;
+    for (let i = 0; a && i < 8; i++, a = a.parentElement) if (all.some((o) => o.el !== el && a.contains(o.el))) return a;
+    return groupKey(el);
   }
 
   // Lines from thumbnails: walk up from each picture to the first box that also holds a price,
@@ -153,9 +175,13 @@
   // the page gives one. Anything else (a "You might also like" row, a half-read basket) gives null.
   function read(doc = document, { total = null, items = null } = {}) {
     const all = candidates(doc);
+    return pick(all, groupKey, total, items) || pick(all, (el) => sharedKey(el, all), total, items);
+  }
+
+  function pick(all, keyOf, total, items) {
     const groups = new Map();
     for (const l of all) {
-      const k = groupKey(l.el);
+      const k = keyOf(l.el);
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(l);
     }

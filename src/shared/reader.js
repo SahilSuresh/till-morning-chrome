@@ -9,7 +9,9 @@
   // "buy now", "order summary" and "proceed to checkout", but those sit on product pages and
   // mini-baskets, and on a desktop screen the card would land where nobody is paying yet.
   const CHECKOUT_TEXT = /place (your )?order|pay now|complete (your )?purchase|confirm and pay/i;
-  const CONFIRM_PATH = /order-?(confirm|complete|received|success)|thank-?you|checkout\/(success|complete)|\/orders?\/[a-z0-9-]+\/?(confirm|thanks)?/i;
+  // Also "/confirmation" on its own (JD /confirmation, Nike /gb/checkout/confirmation) and pay-success
+  // pages (Shein /pay/result/success, Temu /bgp_guest_pay_success.html). The text still has to say so.
+  const CONFIRM_PATH = /order-?(confirm|complete|received|success)|thank-?you|checkout\/(success|complete)|\/confirmation\b|pay\/result\/success|pay_success|\/orders?\/[a-z0-9-]+\/?(confirm|thanks)?/i;
   const CONFIRM_TEXT = /thank(s| you) for (your|the) (order|purchase)|your order (has been|is) (placed|confirmed|received)|order (number|no\.?|#)\s*[:#]?\s*(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,}|we've received your order|order confirmed/i;
   // Named providers first: "Pay in 3 with Klarna" should say Klarna. A plain "PayPal" button is
   // not pay-later, only PayPal's Pay in 3 is.
@@ -45,15 +47,21 @@
   function findTotal(lines) {
     const isTotal = /\btotal\b|amount to pay|you pay|to pay/i;
     const notTotal = /sub-?total|items total|saving|discount|delivery|postage|shipping|vat|tax|before/i;
+    // "Total (excluding delivery)" (Selfridges, M&S, JD) and "Total inc. VAT" are still the total: the
+    // words in brackets, or after excl./incl., only say what it covers.
+    const QUALIFIER = /\b(excl?(uding|\.)?|incl?(uding|\.)?|inc\.?)\s+(delivery|shipping|postage|vat|tax(es)?)\b/gi;
+    const plain = (l) => l.replace(/\([^)]*\)/g, ' ').replace(QUALIFIER, ' ');
+    const qualifierOnly = (l) => !plain(l).replace(/[^a-z]/gi, '') && /[a-z]/i.test(l) && !amounts(l).length;
     const priceOnly = (l) => amounts(l).length > 0 && l.replace(AMOUNT, '').replace(CURRENCY_CODE, '').replace(/[^a-z]/gi, '').length <= 2;
     for (let i = lines.length - 1; i >= 0; i--) {
       const l = lines[i];
-      if (!isTotal.test(l) || notTotal.test(l)) continue;
+      if (!isTotal.test(l) || notTotal.test(plain(l))) continue;
       // Struck-through old price first, then the price you pay: take the last.
       const found = [...amounts(l)];
-      // Shopify's checkout puts the currency on its own line: "Total", "GBP", "£148.50". Only real
-      // currency codes count, so a line like "VAT" still stops the look-ahead.
-      for (let j = i + 1; j < Math.min(lines.length, i + 4) && (priceOnly(lines[j]) || CURRENCY_LINE.test(lines[j])); j++) found.push(...amounts(lines[j]));
+      // Shopify's checkout puts the currency on its own line: "Total", "GBP", "£148.50"; M&S and JD put
+      // "(Excluding delivery)" there. Only real currency codes and those qualifiers count, so a line
+      // like "VAT" still stops the look-ahead.
+      for (let j = i + 1; j < Math.min(lines.length, i + 4) && (priceOnly(lines[j]) || CURRENCY_LINE.test(lines[j]) || qualifierOnly(lines[j])); j++) found.push(...amounts(lines[j]));
       if (found.length) return found[found.length - 1];
     }
     return null; // no fallback on web pages: product grids have too many prices
