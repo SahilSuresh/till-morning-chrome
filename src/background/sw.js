@@ -1,13 +1,14 @@
 // Till Morning service worker: answers the checkout card, keeps the waiting room and the spending
 // log, brings parked baskets back with a notification when they're ready, runs the shop check and
-// keeps the free week. All changes to stored lists happen here, one at a time. The only network
-// request made from here is the registry lookup of a shop's domain (rdap.js).
+// keeps the free week. All changes to stored lists happen here, one at a time. Network requests
+// made from here: the registry lookup of a shop's domain (rdap.js), and, once payments are on,
+// asking RevenueCat whether the random plan ID has paid (payments.js).
 importScripts(
-  '/src/shared/config.js', '/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js', '/src/shared/plan.js',
+  '/src/shared/config.js', '/src/shared/rules.js', '/src/shared/store.js', '/src/shared/ledger.js', '/src/shared/plan.js', '/src/shared/payments.js',
   '/src/engine/scamcheck.js', '/src/engine/context.js', '/src/engine/rdap.js',
 );
 
-const { config, rules, store, ledger, plan, scam, scamContext, rdap } = self.TM;
+const { config, rules, store, ledger, plan, payments, scam, scamContext, rdap } = self.TM;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const HOUR = 3600 * 1000;
@@ -46,13 +47,58 @@ async function checkout({ price, items, host, payLater }) {
   if (typeof price === 'number') {
     await store.add('seen', { host, total: price, items: items ?? null, payLater: payLater || null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
   }
-  const [wait, m] = await Promise.all([answerWait({ price }), meter(new Date(now))]);
-  return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent) };
+  const [wait, m, s] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings()]);
+  return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent), noBuy: noBuyAt(s.noBuy, host, now) };
+}
+
+// ---- No-buy month -------------------------------------------------------------------------------
+
+// What the checkout card needs when this shop's type is paused, or null.
+function noBuyAt(nb, host, now = Date.now()) {
+  const type = ledger.paused(nb, host, now);
+  if (!type) return null;
+  const st = ledger.noBuy(nb, now);
+  return { type, name: st.name, day: st.day, of: st.of, until: st.until, later: st.later, types: st.types, setOn: nb.setAt ? ledger.dayLabel(nb.setAt) : null };
+}
+
+// Start one (today, or on the 1st of next month) with the shop types to pause, or end it early.
+async function noBuy({ action, start, types }) {
+  if (action === 'end') {
+    await store.saveSettings({ noBuy: null });
+    return { ok: true, noBuy: null };
+  }
+  if (action !== 'start') return { ok: false };
+  if (!(await unlocked())) return { ok: false, reason: 'locked' };
+  const picked = [...new Set(types || [])].filter((t) => ledger.NOBUY_TYPES.includes(t));
+  if (!picked.length) return { ok: false, reason: 'no-types' };
+  const now = new Date();
+  const from = start === 'next' ? new Date(now.getFullYear(), now.getMonth() + 1, 1) : now;
+  const nb = { ...ledger.noBuyPeriod(from), types: picked, setAt: now.getTime() };
+  await store.saveSettings({ noBuy: nb });
+  return { ok: true, noBuy: ledger.noBuy(nb, now.getTime()) };
+}
+
+// "Save it for February": the basket waits in the waiting room until the month is over, then comes
+// back at 08:00 on the first day after it.
+async function saveForLater({ price, items, host, url, what }) {
+  if (!(await unlocked())) return { ok: false, reason: 'locked' };
+  const s = await store.settings();
+  const st = ledger.noBuy(s.noBuy);
+  if (!st) return { ok: false, reason: 'no-nobuy' };
+  const back = new Date(st.to);
+  back.setHours(8, 0, 0, 0);
+  const entry = await store.addParked({
+    id: newId(), kind: 'park', reason: 'nobuy', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
+    parkedAt: Date.now(), readyAt: back.getTime(), status: 'waiting',
+  });
+  await chrome.alarms.create(`park:${entry.id}`, { when: entry.readyAt });
+  return { ok: true, id: entry.id, ready: ledger.dayLabel(entry.readyAt) };
 }
 
 // What happened at an over-budget check: parked, back to the basket, or "Yes, I'm sure".
-async function moment({ host, total, by, outcome }) {
-  await store.add('moments', { id: newId(), host, total, by, outcome, at: Date.now() });
+// No-buy month moments have kind 'nobuy' (saved, essential or closed); the others are over budget.
+async function moment({ host, total, by, outcome, kind }) {
+  await store.add('moments', { id: newId(), host, total, by: by ?? null, outcome, at: Date.now(), ...(kind === 'nobuy' ? { kind } : {}) });
   return { ok: true };
 }
 
@@ -252,6 +298,8 @@ async function ensurePlan() {
   let rec = await store.planRecord();
   if (!(rec.trialStart > 0)) rec = await store.savePlan({ trialStart: Date.now(), userId: rec.userId || crypto.randomUUID(), paid: rec.paid || null });
   for (const r of plan.reminders(rec)) await chrome.alarms.create(r.name, { when: r.when });
+  // Once payments are on, a daily check keeps a plan's renewals and cancellations up to date.
+  if (config.payments && !(await chrome.alarms.get('plan:daily'))) await chrome.alarms.create('plan:daily', { delayInMinutes: 1, periodInMinutes: 24 * 60 });
   return rec;
 }
 
@@ -276,24 +324,70 @@ async function planNotice(name) {
   await chrome.notifications.create(name, { type: 'basic', iconUrl: '/icons/icon-128.png', ...notice });
 }
 
-async function planInfo() {
-  const rec = await ensurePlan();
-  return { ok: true, ...plan.status(rec), prices: plan.PRICES, payments: !!config.payments };
+async function planInfo({ refresh } = {}) {
+  let rec = await ensurePlan();
+  // The plan page asks for a fresh answer when it opens, at most every few minutes.
+  if (config.payments && (refresh || !rec.paid) && !(rec.paid && Date.now() - rec.paid.checkedAt < 5 * 60 * 1000)) {
+    await checkPaid();
+    rec = await store.planRecord();
+  }
+  return {
+    ok: true,
+    ...plan.status(rec),
+    prices: plan.PRICES,
+    payments: !!config.payments,
+    founding: config.payments ? payments.founding(config.payments) : null,
+    then: config.payments && config.payments.founding ? config.payments.founding.then || null : null,
+    canManage: !!(rec.paid && rec.paid.manageUrl),
+  };
 }
 
-// Choosing a plan and managing it happen on the payment service's own page.
+// Choosing a plan happens on RevenueCat's own page. Afterwards Till Morning asks every minute for
+// half an hour whether the plan has come through, then once a day.
 async function buy({ period }) {
   if (!config.payments) return { ok: false, reason: 'not-open' };
-  if (!plan.PRICES[period]) return { ok: false, reason: 'no-such-plan' };
+  if (!plan.PRICES[period] && period !== 'founding') return { ok: false, reason: 'no-such-plan' };
   const rec = await ensurePlan();
-  await chrome.tabs.create({ url: config.payments.checkoutUrl(period, rec.userId) });
+  const url = payments.checkoutUrl(config.payments, period, rec.userId);
+  if (!url) return { ok: false, reason: 'no-such-plan' };
+  await store.savePlan({ buyingAt: Date.now() });
+  await chrome.alarms.create('plan:poll', { delayInMinutes: 1, periodInMinutes: 1 });
+  await chrome.tabs.create({ url });
   return { ok: true };
 }
+
+// Changing or cancelling happens on RevenueCat's page for this customer (from its answer).
 async function manage() {
   if (!config.payments) return { ok: false, reason: 'not-open' };
-  const rec = await ensurePlan();
-  await chrome.tabs.create({ url: config.payments.manageUrl(rec.userId) });
+  const rec = await store.planRecord();
+  if (!(rec.paid && rec.paid.manageUrl)) return { ok: false, reason: 'no-manage-url' };
+  await chrome.tabs.create({ url: rec.paid.manageUrl });
   return { ok: true };
+}
+
+// Asks RevenueCat about the random plan ID (nothing else is sent) and keeps the answer. If it
+// can't be reached, the last answer stands (plan.js gives a paid plan two days' grace).
+async function checkPaid() {
+  if (!config.payments) return { ok: false, reason: 'not-open' };
+  const rec = await ensurePlan();
+  const req = payments.statusRequest(config.payments, rec.userId);
+  let paid;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
+    const res = await fetch(req.url, { headers: req.headers, signal: ctl.signal, credentials: 'omit', cache: 'no-store' });
+    clearTimeout(t);
+    if (!res.ok) return { ok: false, reason: `http-${res.status}` };
+    paid = payments.parse(config.payments, await res.json());
+  } catch (e) {
+    return { ok: false, reason: 'unreachable' };
+  }
+  const next = await store.savePlan({ paid: paid || (rec.paid ? { ...rec.paid, active: false, checkedAt: Date.now() } : null) });
+  const st = plan.status(next);
+  if (st.kind === 'paid' || (next.buyingAt && Date.now() - next.buyingAt > 30 * 60 * 1000)) await chrome.alarms.clear('plan:poll');
+  await chrome.alarms.clear('plan:renew');
+  for (const r of plan.reminders(next)) await chrome.alarms.create(r.name, { when: r.when });
+  return { ok: true, ...st };
 }
 
 // "Delete everything" on the privacy page: the log, baskets, settings, caches and their alarms.
@@ -313,7 +407,7 @@ async function ready(id) {
   await chrome.notifications.create(`tm:${id}`, {
     type: 'basic',
     iconUrl: '/icons/icon-128.png',
-    title: entry.kind === 'park' ? (morning ? 'Good morning' : 'Your basket is ready') : 'Your hour is up',
+    title: entry.reason === 'nobuy' ? 'Your no-buy month is over' : entry.kind === 'park' ? (morning ? 'Good morning' : 'Your basket is ready') : 'Your hour is up',
     message: entry.kind === 'park'
       ? `Your ${entry.host} basket${price} waited. Still want it?`
       : `Still want the ${entry.host} basket${price}?`,
@@ -325,6 +419,7 @@ async function ready(id) {
 chrome.alarms.onAlarm.addListener((alarm) => {
   const [, id] = alarm.name.split(':');
   if (/^(park|remind):/.test(alarm.name)) ready(id);
+  else if (alarm.name === 'plan:poll' || alarm.name === 'plan:daily') checkPaid();
   else if (alarm.name.startsWith('plan:')) planNotice(alarm.name);
 });
 
@@ -359,12 +454,15 @@ const handlers = {
   fixOrder,
   addOrder,
   meter: () => meter(),
+  noBuy,
+  saveForLater,
   scan,
   trust,
   leave,
   howto,
   allSites: syncAllSites,
   plan: planInfo,
+  checkPaid,
   openPlan: () => planPage().then(() => ({ ok: true })),
   buy,
   manage,

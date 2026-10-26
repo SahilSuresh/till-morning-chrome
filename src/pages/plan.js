@@ -10,8 +10,29 @@ $('pm').textContent = `${pounds(plan.PRICES.monthly)} a month`;
 
 const when = (t) => ledger.dayLabel(t);
 
+// The founding price, while it's on offer: a third choice, picked first.
+function showFounding(f, then) {
+  let b = document.querySelector('.plan[data-period="founding"]');
+  if (!f) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.className = 'plan founding';
+    b.setAttribute('role', 'radio');
+    b.dataset.period = 'founding';
+    document.querySelector('.plans').prepend(b);
+    period = 'founding';
+    for (const x of document.querySelectorAll('.plan')) x.setAttribute('aria-checked', String(x === b));
+  }
+  const until = f.until ? ` · until ${when(new Date(`${f.until}T12:00:00`).getTime())}` : '';
+  b.innerHTML = `<span class="tag">Founding</span><b>${pounds(f.price)} first year</b><span>${then ? `then ${pounds(then)} a year` : 'for your first year'}${until}</span>`;
+}
+
+const label = (p) => ({ founding: 'the founding price', yearly: 'yearly', monthly: 'monthly' })[p] || p;
+
+let first = true;
 async function render() {
-  const p = await chrome.runtime.sendMessage({ type: 'plan' });
+  const p = await chrome.runtime.sendMessage({ type: 'plan', refresh: first });
+  first = false;
   if (!p || !p.ok) return;
   if (p.kind === 'trial') {
     $('now').textContent = `Free week, day ${p.day} of ${p.of}`;
@@ -27,6 +48,10 @@ async function render() {
   }
   $('pickbox').hidden = p.kind === 'paid';
   $('managebox').hidden = p.kind !== 'paid';
+  $('manage').hidden = !p.canManage;
+  $('managenote').hidden = !!p.canManage;
+  showFounding(p.payments && p.kind !== 'paid' ? p.founding : null, p.then);
+  if (p.payments && !$('buy').dataset.busy) $('buy').textContent = `Continue with ${label(period)}`;
   if (!p.payments) {
     $('buy').disabled = true;
     $('buy').textContent = 'Payments open soon';
@@ -41,9 +66,16 @@ document.querySelector('.plans').addEventListener('click', (e) => {
   if (!b) return;
   period = b.dataset.period;
   for (const x of document.querySelectorAll('.plan')) x.setAttribute('aria-checked', String(x === b));
-  if (!$('buy').disabled) $('buy').textContent = `Continue with ${period}`;
+  if (!$('buy').disabled) $('buy').textContent = `Continue with ${label(period)}`;
 });
-$('buy').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'buy', period }));
+$('buy').addEventListener('click', async () => {
+  const r = await chrome.runtime.sendMessage({ type: 'buy', period });
+  if (r && r.ok) {
+    $('buy').dataset.busy = '1';
+    $('buy').textContent = 'Finish on the payment page';
+    $('buynote').textContent = "You pay on RevenueCat's page, with Stripe. This page switches over by itself once it's done (usually within a minute).";
+  }
+});
 $('manage').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'manage' }));
 chrome.storage.onChanged.addListener((changes) => { if (changes.plan) render(); });
 render();

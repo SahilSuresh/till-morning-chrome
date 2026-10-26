@@ -29,6 +29,13 @@ async function renderMeter(s) {
   document.getElementById('mleft').textContent = b > 0
     ? `${spent <= b ? `${rules.money(Math.round((b - spent) * 100) / 100)} left` : `${rules.money(Math.round((spent - b) * 100) / 100)} over`} · ${ledger.resets(month)}`
     : 'No budget set yet.';
+  const nb = ledger.noBuy(s.noBuy);
+  const nbLine = document.getElementById('nobuyline');
+  nbLine.hidden = !nb;
+  if (nb) {
+    const types = nb.types.map((t) => (t === 'Other' ? 'other shops' : t)).join(', ');
+    nbLine.textContent = nb.state === 'on' ? `${nb.name}, day ${nb.day} of ${nb.of}: ${types} paused` : `${nb.name} starts ${nb.starts}: ${types}`;
+  }
   const link = document.getElementById('report');
   link.textContent = b > 0 ? 'Spending report' : 'Set a budget';
   link.href = b > 0 ? '../pages/report.html' : '../pages/report.html#budget';

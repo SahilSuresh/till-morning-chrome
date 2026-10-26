@@ -1,4 +1,5 @@
 /* "Till Morning Night" tokens (docs/visual-system.md), shared by the popup and extension pages. */
+[hidden] { display: none !important; }
 :root {
   --night: #0D0F2E; --surface: #161942; --edge: #282C68; --raised: #1E2256; --input: #12153A;
   --t1: #F3F2FF; --t2: #B4B6E4; --t3: #8A8EC6;

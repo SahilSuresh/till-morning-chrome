@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const EXT = path.join(__dirname, '..', '..');
 const FIX = path.join(__dirname, '..', 'fixtures');
 const SHOTS = process.env.TM_SHOTS || '';
-const pages = { '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html', '/basket': 'basket.html', '/checkout/confirmation': 'thanks.html' };
+const pages = { '/checkout/fit': 'fit-checkout.html', '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html', '/basket': 'basket.html', '/checkout/confirmation': 'thanks.html' };
 
 let server, port, context, worker, extId;
 
@@ -376,4 +376,87 @@ test('after the free week, the big shops show no pause card and orders are not c
   } finally {
     await setStorage({ plan: before });
   }
+});
+
+test('over budget by a little: "Take one out to fit" names the one thing and rings it in the basket', async () => {
+  await setStorage({
+    settings: { nightLock: { on: false }, budget: { monthly: 150, perOrder: null, payday: 28 } },
+    orders: [{ id: 'seed-fit', host: 'next.co.uk', total: 100, at: Date.now() - 3600e3, status: 'counted', source: 'manual', plan: null }],
+    moments: [],
+  });
+  const page = await context.newPage();
+  await page.goto(shop('www.asos.com', '/checkout/fit'));
+  const c = await waitForCard(page);
+  assert.ok(c, 'card did not appear');
+  assert.match(c.text, /This basket is £4\.99 over your budget/);
+  assert.match(c.text, /Take one out to fit/);
+  assert.match(c.text, /Without Ribbed vest in white \(£12\.00\), this basket fits your budget, with £7\.01 to spare\./);
+  assert.match(c.text, /You take it out yourself\./);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'take-one-out.png') });
+
+  await c.click('[data-act="fit"]');
+  await page.waitForTimeout(800);
+  assert.equal(await card(page), null, 'the card steps aside');
+  const ring = await page.evaluate(() => {
+    const host = document.querySelector('[data-till-morning-fit]');
+    return { there: !!host, items: document.querySelectorAll('.items .item').length };
+  });
+  assert.equal(ring.there, true, 'the line is ringed');
+  assert.equal(ring.items, 3, 'the basket is not changed');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'take-one-out-ring.png') });
+  const moments = await storage('moments');
+  assert.equal(moments.length, 1);
+  assert.equal(moments[0].outcome, 'fit');
+  await c.done();
+  await page.close();
+});
+
+test('no-buy month: start it on the report page; a paused shop gets the no-buy card and can wait till it ends', async () => {
+  await setStorage({ settings: { nightLock: { on: false } }, parked: [], moments: [] });
+  const room = await context.newPage();
+  await room.goto(`chrome-extension://${extId}/src/pages/report.html#nobuy`);
+  await room.waitForSelector('#nbform:not([hidden])');
+  await room.selectOption('#nbform select[name="start"]', 'today');
+  await room.click('#nbform button[type="submit"]');
+  await room.waitForSelector('#nbon:not([hidden])');
+  assert.match(await room.textContent('#nbday'), /day 1 of (28|29|30|31)/);
+  assert.match(await room.textContent('#nbmore'), /Fashion, Beauty and chemist, Home and tech, Marketplace, Takeaway are paused until/);
+  if (SHOTS) {
+    await room.setViewportSize({ width: 760, height: 1100 });
+    await room.evaluate(() => document.getElementById('nobuy').scrollIntoView());
+    await room.screenshot({ path: path.join(SHOTS, 'nobuy-report.png') });
+  }
+  const nb = (await storage('settings')).noBuy;
+  assert.deepEqual(nb.types, ['Fashion', 'Beauty and chemist', 'Home and tech', 'Marketplace', 'Takeaway']);
+
+  const page = await context.newPage();
+  await page.goto(shop('www.asos.com', '/checkout'));
+  const c = await waitForCard(page);
+  assert.ok(c, 'card did not appear');
+  assert.match(c.text, /Fashion is paused until/);
+  assert.match(c.text, /This basket is £86\.50\./);
+  assert.match(c.text, /Save it for .+ Close It's essential \(60-second wait\)/);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nobuy-card.png') });
+  await c.click('[data-act="later"]');
+  await page.waitForTimeout(500);
+  const after = await card(page);
+  assert.match(after.text, /Saved for/);
+  const [p] = await storage('parked');
+  assert.equal(p.reason, 'nobuy');
+  assert.equal(new Date(p.readyAt).getHours(), 8);
+  assert.equal(new Date(p.readyAt).toDateString(), new Date(new Date(nb.to).getTime() + 8 * 3600e3).toDateString());
+  assert.equal((await storage('moments'))[0].outcome, 'saved');
+  await after.done(); await c.done();
+  await page.close();
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => !document.getElementById('nobuyline').hidden);
+  assert.match(await popup.textContent('#nobuyline'), /day 1 of \d+: Fashion, Beauty and chemist, Home and tech, Marketplace, Takeaway paused/);
+  await popup.close();
+
+  await room.click('#nbend');
+  await room.waitForSelector('#nbform:not([hidden])');
+  assert.equal((await storage('settings')).noBuy, null);
+  await room.close();
 });

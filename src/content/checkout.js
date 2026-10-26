@@ -2,7 +2,8 @@
 // At checkout it reads the basket total from the page, on this computer only, and offers to park
 // the basket till morning, or says plainly when the basket is over budget. On a thank-you page it
 // counts the order. Each card shows once per page. After the free week, without a plan, only the
-// free shop check runs.
+// free shop check runs. In a no-buy month, a paused shop type gets the no-buy card instead; on the
+// 30 big shops, an over-budget basket also gets "Take one out to fit" when one thing would do it.
 (() => {
   if (window.top !== window || window.__tillMorning) return;
   window.__tillMorning = true;
@@ -82,6 +83,13 @@
     .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 4px 0 #B84A36; color: #2A0E08; }
     .pulse { animation: pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .55; } }
+    .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.35); }
+    .fit .lab { color: #FFC94D; }
+    .fit p { margin-top: 4px; font-size: 14px; }
+    .fit p b { color: #F3F2FF; }
+    .types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .types span { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #1E2256; color: #8A8EC6; border: 1.5px solid #282C68; }
+    .types span.on { background: #C4B5FD; color: #14163A; border-color: #C4B5FD; }
     .done { text-align: center; }
     .moon { font-size: 40px; margin-top: 4px; }
     @keyframes up { from { transform: translateY(16px); opacity: .6; } }
@@ -210,8 +218,31 @@
     const later = payLater ? `<div class="note">${esc(payLater)} still counts: the whole ${money(total)} is spent now.</div>` : '';
     const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
 
+    // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
+    // whose price gets the basket under. Only when the lines add up to the total.
+    let fit = null;
+    let fitLines = null;
+    if (over && !w.noBuy && ledger.bundled(location.hostname) && TM.lines) {
+      try {
+        fitLines = TM.lines.read(document, { total, items });
+        fit = fitLines && ledger.fit(fitLines, over.by);
+      } catch (e) {
+        fit = null;
+      }
+    }
+
     let html;
-    if (over) {
+    if (w.noBuy) {
+      const nb = w.noBuy;
+      html = `
+        <h2>${esc(nb.type === 'Other' ? 'This shop' : nb.type)} is paused until ${esc(nb.until)}</h2>
+        <p>${nb.setOn ? `You set this on ${esc(nb.setOn)}. ` : ''}This basket is ${pounds(total)}.</p>
+        <div class="types">${ledger.NOBUY_TYPES.map((t) => `<span class="${nb.types.includes(t) ? 'on' : ''}">${esc(t === 'Other' ? 'Other shops' : t)}</span>`).join('')}</div>
+        <button class="main" data-act="later">Save it for ${esc(nb.later)}</button>
+        <button class="second" data-act="close">Close</button>
+        <button class="ghost" data-act="essential">It's essential (60-second wait)</button>
+        <p class="fine">${esc(nb.name)}, day ${nb.day} of ${nb.of}. Saved baskets come back in your waiting room on ${esc(nb.until)}.</p>`;
+    } else if (over) {
       const monthly = over.kind === 'monthly';
       const b = m.budget.monthly;
       const pct = (v) => Math.max(0, Math.min(100, (v / b) * 100)).toFixed(1);
@@ -228,6 +259,7 @@
         </div>
         <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
         <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}</div>
+        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
         ${later}
         <button class="main" data-act="park">Park it till morning</button>
         <button class="second" data-act="back">Back to my basket</button>
@@ -257,7 +289,13 @@
     // What happened at an over-budget check goes in the report: parked, back, or went ahead.
     let outcome = null;
     const record = (o) => {
-      if (!over || outcome) return;
+      if (outcome) return;
+      if (w.noBuy) {
+        outcome = o === 'back' ? 'closed' : o;
+        ask({ type: 'moment', kind: 'nobuy', host, total, outcome });
+        return;
+      }
+      if (!over) return;
       outcome = o;
       ask({ type: 'moment', host, total, by: over.by, outcome: o });
     };
@@ -286,6 +324,20 @@
         return r && r.ok ? c.done("I'll ask again in an hour", `Your ${host} basket will be in a notification at ${r.ready}.`) : c.done("Couldn't set the reminder", 'Reload the page and try again.');
       },
       back: () => { record('back'); c.close(); },
+      later: async () => {
+        record('saved');
+        const r = await ask({ type: 'saveForLater', ...payload });
+        return r && r.ok
+          ? c.done(`Saved for ${w.noBuy.later}`, `Your basket stays in ${host}. It's in your waiting room and comes back on ${r.ready}.`)
+          : c.done("Couldn't save it", 'Reload the page and try again.');
+      },
+      essential: (b) => slowDoor(b, 'Carry on to checkout', 'through-essential'),
+      'through-essential': () => { record('essential'); c.close(); },
+      fit: () => {
+        record('fit');
+        c.close();
+        showFit(fit, fitLines[fit.index].el);
+      },
       urgent: (b) => slowDoor(b, 'Carry on to checkout', 'close'),
       sure: (b) => slowDoor(b, 'Carry on to checkout', 'through'),
       through: () => { record('sure'); c.close(); },
@@ -312,6 +364,38 @@
     }
     const row = c.shadow.querySelector('[data-check]');
     if (row) row.outerHTML = checkRow(r);
+  }
+
+  // ---- Take one out to fit -------------------------------------------------------------------------
+  function fitBox(f, cap) {
+    const one = f.qty > 1 ? 'one ' : '';
+    const fits = cap ? `fits your ${money(cap)} limit` : 'fits your budget';
+    const spare = f.under > 0 ? `, with ${money(f.under)} to spare` : '';
+    return `<div class="fit">
+        <div class="row"><span class="lab">Take one out to fit</span></div>
+        <p>Without ${one}<b>${esc(f.name)}</b> (${pounds(f.each)}), this basket ${fits}${spare}.</p>
+        <button class="link" data-act="fit">Show me which one</button>
+        <p class="small">You take it out yourself. Delivery can change if the basket gets smaller.</p>
+      </div>`;
+  }
+
+  // Rings the line in the shop's own basket. If the shopper goes back to the basket page, the same
+  // line is ringed there too (once, within half an hour, in this tab).
+  const FIT_KEY = 'tm_fit';
+  function showFit(f, el) {
+    const label = `Take ${f.qty > 1 ? 'one of these' : 'this one'} out to fit: <b>${esc(pounds(f.each))}</b>`;
+    TM.lines.highlight(el, label);
+    try { sessionStorage.setItem(FIT_KEY, JSON.stringify({ name: f.name, each: f.each, qty: f.qty, at: Date.now(), from: location.pathname })); } catch (e) { /* storage blocked */ }
+  }
+  function fitElsewhere() {
+    if (!TM.lines) return;
+    let f = null;
+    try { f = JSON.parse(sessionStorage.getItem(FIT_KEY) || 'null'); } catch (e) { return; }
+    if (!f || Date.now() - f.at > 30 * 60 * 1000 || f.from === location.pathname) return;
+    const line = TM.lines.find(document, f.name);
+    if (!line) return;
+    try { sessionStorage.removeItem(FIT_KEY); } catch (e) { /* ignore */ }
+    TM.lines.highlight(line.el, `Take ${f.qty > 1 ? 'one of these' : 'this one'} out to fit: <b>${esc(pounds(f.each))}</b>`);
   }
 
   // The free shop check, after the free week without a plan: a small card that checks the shop.
@@ -396,6 +480,7 @@
   // ---- Watching for checkout and thank-you pages (also single-page shops) --------------------------
   function check() {
     if (shown) return;
+    if (ledger.bundled(location.hostname)) fitElsewhere();
     const text = document.body ? document.body.innerText || '' : '';
     const page = reader.readPage(location.href, text);
     if (page.kind === 'confirmation') {

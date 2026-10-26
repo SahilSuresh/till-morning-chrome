@@ -63,6 +63,24 @@
       </form>
       <p class="muted small" id="saved" aria-live="polite"></p>
     </section>
+
+    <section class="card stack" id="nobuy" aria-labelledby="h-nobuy">
+      <h2 id="h-nobuy">No-buy month</h2>
+      <div id="nbon" class="stack" hidden>
+        <div><b class="nbname" id="nbname"></b> <span class="muted small" id="nbday"></span></div>
+        <p class="muted small" id="nbmore"></p>
+        <div><button class="btn second inline" id="nbend" type="button">End it now</button></div>
+      </div>
+      <form id="nbform" class="stack">
+        <p class="muted small">Pause the kinds of shop you pick, for a month. Everything else, like food shops and bills, goes through as usual, and something essential can always go through after a minute. Paused baskets can wait in the waiting room until the month is over.</p>
+        <fieldset class="picks" id="nbtypes"><legend class="muted small">Pause</legend></fieldset>
+        <label class="pick-start">Starts
+          <select name="start"><option value="next" id="nbnext">1 November, a calendar month</option><option value="today">Today, for a month</option></select>
+        </label>
+        <div><button class="btn primary inline" type="submit">Start the no-buy month</button></div>
+      </form>
+      <p class="muted small" id="nbsaved" aria-live="polite"></p>
+    </section>
   </main>
   <script src="../shared/rules.js"></script>
   <script src="../shared/store.js"></script>

@@ -87,7 +87,7 @@ test('the report adds up the month', () => {
   assert.deepEqual(r.byType, [
     { type: 'Fashion', amount: 86.5 }, { type: 'Takeaway', amount: 40 }, { type: 'Beauty and chemist', amount: 20.7 },
   ]);
-  assert.deepEqual(r.overBudget, { times: 2, parked: 1, wentAhead: 1 });
+  assert.deepEqual(r.overBudget, { times: 2, parked: 1, wentAhead: 1, tookOneOut: 0 });
   assert.deepEqual(r.sleptOn, { baskets: 2, letGo: 1 });
   assert.deepEqual(r.sentBack, { orders: 1, amount: 49.99 });
   assert.deepEqual(plain(r.orders.map((o) => o.id)), ['k', 'b', 'c', 'r']);
@@ -105,4 +105,78 @@ test('one name per shop, whatever the subdomain', () => {
   assert.equal(ledger.shopOf('www.asos.com'), 'asos.com');
   assert.equal(ledger.shopOf('m.ebay.co.uk'), 'ebay.co.uk');
   assert.equal(ledger.shopOf('www.example-shop.co.uk'), 'example-shop.co.uk');
+});
+
+// ---- Take one out to fit ------------------------------------------------------------------------------
+
+test('take one out to fit: the cheapest single thing that gets the basket under', () => {
+  const lines = [{ name: 'Satin midi dress', price: 31.01, qty: 1 }, { name: 'Ribbed vest', price: 12, qty: 1 }, { name: 'Hair clips', price: 4, qty: 1 }];
+  assert.deepEqual(plain(ledger.fit(lines, 5)), { index: 1, name: 'Ribbed vest', each: 12, qty: 1, under: 7 });
+  assert.equal(ledger.fit(lines, 3.5).name, 'Hair clips');
+  assert.equal(ledger.fit(lines, 31.01).name, 'Satin midi dress', 'exactly the amount over still fits');
+  assert.equal(ledger.fit(lines, 40), null, 'no one thing covers it');
+});
+
+test('take one out to fit: one of two the same counts as one thing; a single item never', () => {
+  assert.deepEqual(plain(ledger.fit([{ name: 'Socks', price: 16, qty: 2 }], 5)), { index: 0, name: 'Socks', each: 8, qty: 2, under: 3 });
+  assert.equal(ledger.fit([{ name: 'Coat', price: 120, qty: 1 }], 5), null, 'taking it out would empty the basket');
+  assert.equal(ledger.fit([], 5), null);
+  assert.equal(ledger.fit(null, 5), null);
+  assert.equal(ledger.fit([{ name: 'A', price: 10 }, { name: 'B', price: 10 }], 0), null, 'not over, nothing to take out');
+});
+
+// ---- No-buy month -------------------------------------------------------------------------------------
+
+test('a no-buy month starting on the 1st is that calendar month', () => {
+  const p = ledger.noBuyPeriod(new Date(2027, 0, 1, 15));
+  assert.equal(new Date(p.from).toDateString(), new Date(2027, 0, 1).toDateString());
+  assert.equal(new Date(p.to).toDateString(), new Date(2027, 1, 1).toDateString());
+  const nb = { ...p, types: ['Fashion', 'Takeaway'], setAt: at(1, 1) };
+  const st = ledger.noBuy(nb, new Date(2027, 0, 9, 22).getTime());
+  assert.equal(st.state, 'on');
+  assert.equal(st.name, 'No-buy January');
+  assert.equal(st.day, 9);
+  assert.equal(st.of, 31);
+  assert.equal(st.until, '1 February');
+  assert.equal(st.later, 'February');
+  assert.equal(ledger.noBuy(nb, new Date(2027, 1, 1, 0, 0).getTime()), null, 'over at midnight on the 1st');
+});
+
+test('a no-buy month from any day runs to the same day next month, clamped to the month\'s end', () => {
+  const p = ledger.noBuyPeriod(new Date(2027, 0, 31, 9));
+  assert.equal(new Date(p.to).toDateString(), new Date(2027, 1, 28).toDateString());
+  const st = ledger.noBuy({ ...p, types: ['Fashion'] }, new Date(2027, 1, 1, 12).getTime());
+  assert.equal(st.name, 'No-buy month');
+  assert.equal(st.day, 2);
+  assert.equal(st.later, '28 Feb');
+});
+
+test('no-buy month: paused shop types, upcoming months and bad records', () => {
+  const nb = { ...ledger.noBuyPeriod(new Date(2026, 10, 1)), types: ['Fashion', 'Takeaway'] };
+  const nov = new Date(2026, 10, 3, 20).getTime();
+  assert.equal(ledger.paused(nb, 'zara.com', nov), 'Fashion');
+  assert.equal(ledger.paused(nb, 'uk.deliveroo.co.uk', nov), 'Takeaway');
+  assert.equal(ledger.paused(nb, 'boots.com', nov), null, 'not picked, so it goes through');
+  assert.equal(ledger.paused(nb, 'some-other-shop.co.uk', nov), null);
+  assert.equal(ledger.paused({ ...nb, types: ['Other'] }, 'some-other-shop.co.uk', nov), 'Other');
+  const soon = ledger.noBuy(nb, new Date(2026, 9, 26).getTime());
+  assert.equal(soon.state, 'soon');
+  assert.equal(soon.starts, '1 November');
+  assert.equal(ledger.paused(nb, 'zara.com', new Date(2026, 9, 26).getTime()), null, 'not started yet');
+  assert.equal(ledger.noBuy(null), null);
+  assert.equal(ledger.noBuy({ from: 1, to: 2, types: [] }), null);
+});
+
+test('the report counts no-buy baskets and "took one out" apart from over-budget checks', () => {
+  const p = ledger.month(new Date(at(10, 25)), 1);
+  const moments = [
+    { at: at(10, 3), outcome: 'parked' },
+    { at: at(10, 4), outcome: 'fit', kind: 'over' },
+    { at: at(10, 5), kind: 'nobuy', outcome: 'saved' },
+    { at: at(10, 6), kind: 'nobuy', outcome: 'essential' },
+    { at: at(10, 7), kind: 'nobuy', outcome: 'saved' },
+  ];
+  const r = ledger.report({ orders: [], parked: [], moments, budget: null }, p, at(10, 25));
+  assert.deepEqual(plain(r.overBudget), { times: 2, parked: 1, wentAhead: 0, tookOneOut: 1 });
+  assert.deepEqual(plain(r.noBuy), { saved: 2, essential: 1 });
 });

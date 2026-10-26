@@ -25,7 +25,11 @@ function fakeChrome() {
       onChanged: listeners('storage'),
     },
     alarms: {
-      create: async (name, info) => { chrome._alarms.set(name, { name, scheduledTime: info.when }); },
+      create: async (name, info) => {
+        const when = info.when ?? Date.now() + (info.delayInMinutes ?? info.periodInMinutes ?? 0) * 60000;
+        chrome._alarms.set(name, { name, scheduledTime: when, ...(info.periodInMinutes ? { periodInMinutes: info.periodInMinutes } : {}) });
+      },
+      get: async (name) => chrome._alarms.get(name),
       getAll: async () => [...chrome._alarms.values()],
       clear: async (name) => chrome._alarms.delete(name),
       onAlarm: listeners('alarm'),
@@ -76,7 +80,7 @@ function clock(start) {
 }
 
 // fetch for the service worker: extension files come from disk; the registry answers from a table.
-function fakeFetch(root, rdap = {}) {
+function fakeFetch(root, rdap = {}, revenuecat = {}) {
   const fs = require('node:fs');
   const path = require('node:path');
   const calls = [];
@@ -84,9 +88,17 @@ function fakeFetch(root, rdap = {}) {
     ok: status < 400, status, url: '', headers: { get: () => type },
     json: async () => JSON.parse(body), text: async () => body,
   });
-  const f = async (url) => {
+  const requests = [];
+  const f = async (url, opts = {}) => {
     calls.push(String(url));
+    requests.push({ url: String(url), headers: { ...(opts.headers || {}) } });
     const u = new URL(url);
+    if (u.host === 'api.revenuecat.com') {
+      const id = decodeURIComponent(u.pathname.split('/').pop());
+      const a = typeof revenuecat === 'function' ? revenuecat(id) : revenuecat[id];
+      if (a instanceof Error) throw a;
+      return a ? reply(200, JSON.stringify(a)) : reply(200, JSON.stringify({ subscriber: { entitlements: {}, subscriptions: {}, management_url: null } }));
+    }
     if (u.protocol === 'chrome-extension:') return reply(200, fs.readFileSync(path.join(root, u.pathname), 'utf8'), 'text/plain');
     if (u.href === 'https://data.iana.org/rdap/dns.json') {
       return reply(200, JSON.stringify({ services: [[['com', 'net'], ['https://rdap.verisign.com/com/v1/']], [['uk'], ['https://rdap.nominet.uk/uk/']], [['shop'], ['https://rdap.centralnic.com/shop/']]] }));
@@ -96,6 +108,7 @@ function fakeFetch(root, rdap = {}) {
     return reply(404, '{}');
   };
   f.calls = calls;
+  f.requests = requests;
   return f;
 }
 

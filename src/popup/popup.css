@@ -26,3 +26,4 @@ body { width: 340px; }
 .planline b { color: var(--t1); }
 .planline.off { background: rgba(255,201,77,.12); border-color: rgba(255,201,77,.35); color: var(--amber); }
 .fine a { color: var(--t3); }
+.nobuy { margin-top: 6px; color: var(--lilac); font-weight: 700; }

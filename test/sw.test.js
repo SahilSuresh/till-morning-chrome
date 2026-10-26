@@ -9,11 +9,11 @@ const { fakeChrome, clock, fakeFetch } = require('./fake-chrome');
 const tick = () => new Promise((r) => setImmediate(r));
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-function startWorker(at, seed = {}, rdapAnswers = {}) {
+function startWorker(at, seed = {}, rdapAnswers = {}, { payments = null, revenuecat = {} } = {}) {
   const chrome = fakeChrome();
   Object.assign(chrome._data, structuredClone(seed));
   const time = clock(at);
-  const fetch = fakeFetch(ROOT, rdapAnswers);
+  const fetch = fakeFetch(ROOT, rdapAnswers, revenuecat);
   const context = vm.createContext({ console, URL, setTimeout, clearTimeout, setImmediate, Intl, structuredClone, crypto, chrome, fetch, AbortController, Date: time.Date });
   context.globalThis = context;
   context.self = context;
@@ -21,6 +21,8 @@ function startWorker(at, seed = {}, rdapAnswers = {}) {
     for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), context, { filename: f });
   };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/background/sw.js'), 'utf8'), context, { filename: 'sw.js' });
+  // config.js holds the public payment settings; a test can switch payments on after it loads.
+  if (payments) context.TM.config.payments = payments;
   return { chrome, time, context, fetch };
 }
 
@@ -200,6 +202,58 @@ test('over-budget moments are kept for the report', async () => {
   const { chrome } = startWorker(at(25, 14));
   await chrome.send({ type: 'moment', host: 'boohoo.com', total: 35, by: 5, outcome: 'parked' });
   assert.equal(chrome._data.moments[0].outcome, 'parked');
+});
+
+// ---- No-buy month -----------------------------------------------------------------------------------
+
+test('no-buy month: start it for next month, and a paused shop gets the no-buy answer at checkout', async () => {
+  const { chrome, time } = startWorker(at(26, 10), withBudget({ monthly: 150, payday: 1 }));
+  assert.equal((await chrome.send({ type: 'noBuy', action: 'start', start: 'next', types: [] })).reason, 'no-types');
+  const r = await chrome.send({ type: 'noBuy', action: 'start', start: 'next', types: ['Fashion', 'Takeaway', 'Bogus'] });
+  assert.equal(r.ok, true);
+  assert.equal(r.noBuy.state, 'soon');
+  assert.equal(r.noBuy.name, 'No-buy November');
+  assert.deepEqual([...chrome._data.settings.noBuy.types], ['Fashion', 'Takeaway']);
+  assert.equal((await chrome.send({ type: 'checkout', price: 39.99, host: 'zara.com' })).noBuy, null, 'not started yet');
+
+  time.set(new Date(2026, 10, 9, 21));
+  const c = await chrome.send({ type: 'checkout', price: 39.99, host: 'zara.com' });
+  assert.equal(c.noBuy.type, 'Fashion');
+  assert.equal(c.noBuy.day, 9);
+  assert.equal(c.noBuy.until, '1 December');
+  assert.equal(c.noBuy.later, 'December');
+  assert.equal(c.noBuy.setOn, 'Mon 26 Oct');
+  assert.equal((await chrome.send({ type: 'checkout', price: 12, host: 'boots.com' })).noBuy, null, 'chemist not paused');
+});
+
+test('"Save it for later" waits in the waiting room until 08:00 the day the month is over', async () => {
+  const { chrome } = startWorker(new Date(2026, 10, 9, 21));
+  await chrome.send({ type: 'noBuy', action: 'start', start: 'today', types: ['Fashion'] });
+  const r = await chrome.send({ type: 'saveForLater', price: 39.99, host: 'zara.com', url: 'https://www.zara.com/uk/en/shop/checkout' });
+  assert.equal(r.ok, true);
+  assert.equal(r.ready, 'Wed 9 Dec');
+  const [p] = chrome._data.parked;
+  assert.equal(p.reason, 'nobuy');
+  assert.equal(new Date(p.readyAt).toString(), new Date(2026, 11, 9, 8).toString());
+  assert.equal(chrome._alarms.get(`park:${p.id}`).scheduledTime, p.readyAt);
+  await chrome.send({ type: 'moment', kind: 'nobuy', host: 'zara.com', total: 39.99, outcome: 'saved' });
+  assert.equal(chrome._data.moments[0].kind, 'nobuy');
+  await chrome.send({ type: 'noBuy', action: 'end' });
+  assert.equal(chrome._data.settings.noBuy, null);
+  assert.equal((await chrome.send({ type: 'saveForLater', price: 5, host: 'zara.com' })).reason, 'no-nobuy');
+});
+
+test('when a saved basket comes back, the notification says the no-buy month is over', async () => {
+  const { chrome, time } = startWorker(new Date(2026, 10, 9, 21));
+  await chrome.send({ type: 'noBuy', action: 'start', start: 'today', types: ['Fashion'] });
+  await chrome.send({ type: 'saveForLater', price: 39.99, host: 'zara.com', url: 'https://www.zara.com/' });
+  const [p] = chrome._data.parked;
+  time.set(new Date(p.readyAt));
+  chrome.alarms.onAlarm.fire({ name: `park:${p.id}` });
+  await tick(); await tick(); await tick();
+  const note = chrome._notes.get(`tm:${p.id}`);
+  assert.equal(note.title, 'Your no-buy month is over');
+  assert.match(note.message, /zara\.com basket \(£39\.99\) waited/);
 });
 
 // ---- The shop check ---------------------------------------------------------------------------------
@@ -419,4 +473,101 @@ test('"Delete everything" clears the log, baskets and settings, keeps the plan r
   assert.equal((await chrome.send({ type: 'deleteData' })).ok, true);
   assert.deepEqual(Object.keys(chrome._data), ['plan']);
   assert.deepEqual([...chrome._alarms.keys()], ['plan:trial-end']);
+});
+
+// ---- Payments (RevenueCat) ------------------------------------------------------------------------
+
+const RC = {
+  apiKey: 'rcb_test_public',
+  entitlement: 'pro',
+  links: { monthly: 'https://pay.rev.cat/monthlytoken', yearly: 'https://pay.rev.cat/yearlytoken/' },
+  founding: { link: 'https://pay.rev.cat/foundingtoken', price: 14.99, then: 24.99, until: '2026-12-31' },
+};
+const rcCustomer = ({ product = 'tm_yearly', expires, cancelled = false, manage = 'https://pay.rev.cat/manage/abc' }) => ({
+  subscriber: {
+    entitlements: { pro: { expires_date: expires && new Date(expires).toISOString(), product_identifier: product, purchase_date: '2026-10-25T10:00:00Z' } },
+    subscriptions: { [product]: { expires_date: expires && new Date(expires).toISOString(), unsubscribe_detected_at: cancelled ? '2026-10-26T10:00:00Z' : null, store: 'rc_billing' } },
+    management_url: manage,
+  },
+});
+
+test('payments off: nothing can be bought and RevenueCat is never asked', async () => {
+  const { chrome, fetch } = startWorker(at(25, 14));
+  assert.equal((await chrome.send({ type: 'buy', period: 'yearly' })).reason, 'not-open');
+  assert.equal((await chrome.send({ type: 'checkPaid' })).reason, 'not-open');
+  assert.equal((await chrome.send({ type: 'plan', refresh: true })).payments, false);
+  assert.ok(!fetch.calls.some((u) => u.includes('revenuecat')));
+});
+
+test('buying opens RevenueCat\'s page for the random ID, then checks every minute until the plan comes through', async () => {
+  let paid = false;
+  const { chrome, time, fetch } = startWorker(at(25, 14), {}, {}, { payments: RC, revenuecat: () => (paid ? rcCustomer({ expires: at(25, 14).getTime() + 365 * DAY }) : null) });
+  const info = await chrome.send({ type: 'plan' });
+  assert.equal(info.kind, 'trial');
+  assert.deepEqual({ ...info.founding }, { price: 14.99, until: '2026-12-31' });
+  const id = chrome._data.plan.userId;
+  assert.equal((await chrome.send({ type: 'buy', period: 'weekly' })).reason, 'no-such-plan');
+  assert.equal((await chrome.send({ type: 'buy', period: 'yearly' })).ok, true);
+  assert.equal(chrome._tabs.at(-1).url, `https://pay.rev.cat/yearlytoken/${id}`);
+  assert.equal(chrome._alarms.get('plan:poll').periodInMinutes, 1);
+
+  // Not through yet: still the free week, still checking.
+  time.set(at(25, 14, 1));
+  chrome.alarms.onAlarm.fire({ name: 'plan:poll' });
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(plain(chrome._data.plan.paid), null);
+  assert.ok(chrome._alarms.has('plan:poll'));
+
+  paid = true;
+  time.set(at(25, 14, 2));
+  const r = await chrome.send({ type: 'checkPaid' });
+  assert.equal(r.kind, 'paid');
+  assert.equal(r.period, 'yearly');
+  assert.equal(chrome._alarms.has('plan:poll'), false, 'stops checking once paid');
+  assert.ok(chrome._alarms.has('plan:renew'), 'renewal reminder set for a yearly plan');
+  assert.equal(chrome._data.plan.paid.manageUrl, 'https://pay.rev.cat/manage/abc');
+
+  // Only the random ID went to RevenueCat, with the public key.
+  const asks = fetch.requests.filter((q) => q.url.includes('revenuecat'));
+  assert.ok(asks.length >= 2);
+  for (const q of asks) {
+    assert.equal(q.url, `https://api.revenuecat.com/v1/subscribers/${id}`);
+    assert.equal(q.headers.Authorization, 'Bearer rcb_test_public');
+  }
+  assert.equal((await chrome.send({ type: 'manage' })).ok, true);
+  assert.equal(chrome._tabs.at(-1).url, 'https://pay.rev.cat/manage/abc');
+});
+
+test('the founding price is only on offer until its date', async () => {
+  const { chrome } = startWorker(at(25, 14), {}, {}, { payments: { ...RC, founding: { ...RC.founding, until: '2026-10-24' } } });
+  assert.equal((await chrome.send({ type: 'plan' })).founding, null);
+  assert.equal((await chrome.send({ type: 'buy', period: 'founding' })).reason, 'no-such-plan');
+  const { chrome: c2 } = startWorker(at(25, 14), {}, {}, { payments: RC });
+  await c2.send({ type: 'buy', period: 'founding' });
+  assert.match(c2._tabs.at(-1).url, /^https:\/\/pay\.rev\.cat\/foundingtoken\/[0-9a-f-]{36}$/);
+});
+
+test('a cancelled plan stays on to its end; an expired one switches off after two days\' grace', async () => {
+  const end = at(30, 9).getTime();
+  const seed = { plan: { trialStart: at(1, 9).getTime(), userId: 'u1', paid: null } };
+  const { chrome, time } = startWorker(at(25, 14), seed, {}, { payments: RC, revenuecat: { u1: rcCustomer({ product: 'tm_monthly', expires: end, cancelled: true }) } });
+  const r = await chrome.send({ type: 'checkPaid' });
+  assert.equal(r.kind, 'paid');
+  assert.equal(r.period, 'monthly');
+  assert.equal(r.cancelsAt, end);
+  assert.equal((await chrome.send({ type: 'checkout', price: 20, host: 'asos.com' })).locked, undefined);
+  time.set(new Date(end + DAY)); // past the end, before the next check: grace
+  assert.equal((await chrome.send({ type: 'checkout', price: 20, host: 'asos.com' })).locked, undefined);
+  time.set(new Date(end + 3 * DAY));
+  assert.equal((await chrome.send({ type: 'checkout', price: 20, host: 'asos.com' })).locked, true);
+  const p = await chrome.send({ type: 'plan' });
+  assert.equal(p.kind, 'ended');
+  assert.equal(p.hadPlan, true);
+});
+
+test('RevenueCat out of reach: the last answer stands', async () => {
+  const seed = { plan: { trialStart: at(1, 9).getTime(), userId: 'u1', paid: { active: true, period: 'yearly', expiresAt: at(30, 9).getTime() + 300 * DAY, renewsAt: at(30, 9).getTime() + 300 * DAY, checkedAt: at(24, 9).getTime() } } };
+  const { chrome } = startWorker(at(25, 14), seed, {}, { payments: RC, revenuecat: { u1: new Error('offline') } });
+  assert.equal((await chrome.send({ type: 'checkPaid' })).reason, 'unreachable');
+  assert.equal((await chrome.send({ type: 'plan' })).kind, 'paid');
 });

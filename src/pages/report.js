@@ -34,9 +34,10 @@ async function render() {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   $('facts').innerHTML = [
     ['Still to pay later', r.stillToPay.plans ? `${pounds(r.stillToPay.amount)} · ${plural(r.stillToPay.plans, 'plan')}` : 'Nothing'],
-    ['Over budget at checkout', r.overBudget.times ? `${plural(r.overBudget.times, 'time')} · parked ${r.overBudget.parked}, went ahead ${r.overBudget.wentAhead}` : 'Not yet'],
+    ['Over budget at checkout', r.overBudget.times ? `${plural(r.overBudget.times, 'time')} · parked ${r.overBudget.parked}, went ahead ${r.overBudget.wentAhead}${r.overBudget.tookOneOut ? `, took one out ${r.overBudget.tookOneOut}` : ''}` : 'Not yet'],
     ['Baskets slept on', r.sleptOn.baskets ? `${r.sleptOn.baskets} · let go ${r.sleptOn.letGo}` : 'None yet'],
     ['Sent back', r.sentBack.orders ? `${plural(r.sentBack.orders, 'order')} · ${pounds(r.sentBack.amount)}` : 'Nothing'],
+    ...(r.noBuy.saved || r.noBuy.essential ? [['No-buy month', `${plural(r.noBuy.saved, 'basket')} saved for later · ${r.noBuy.essential} essential`]] : []),
   ].map(([k, v]) => `<div class="line"><span>${k}</span><span class="muted">${esc(v)}</span></div>`).join('');
 
   $('range').textContent = period.label;
@@ -51,6 +52,8 @@ async function render() {
       <span class="who">${esc(o.host)}</span><span class="amt">${pounds(o.total)}</span>
       <span class="meta">${esc(back ? `Sent back on ${day(o.returnedAt)}` : how)}</span><span class="acts">${acts}</span></div>`;
   }).join('');
+
+  renderNoBuy(s);
 
   const f = $('budgetform');
   if (document.activeElement?.form !== f) {
@@ -100,5 +103,42 @@ $('budgetform').addEventListener('change', async (e) => {
   render();
 });
 
+// ---- No-buy month -----------------------------------------------------------------------------------
+const TYPE_LABEL = (t) => (t === 'Other' ? 'Other shops' : t);
+const DEFAULT_PAUSED = ['Fashion', 'Beauty and chemist', 'Home and tech', 'Marketplace', 'Takeaway'];
+$('nbtypes').insertAdjacentHTML('beforeend', ledger.NOBUY_TYPES.map((t) =>
+  `<label><input type="checkbox" name="types" value="${esc(t)}"${DEFAULT_PAUSED.includes(t) ? ' checked' : ''}> ${esc(TYPE_LABEL(t))}</label>`).join(''));
+{
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  $('nbnext').textContent = `1 ${ledger.MONTH(first)}: No-buy ${ledger.MONTH(first)}`;
+}
+
+function renderNoBuy(s) {
+  const st = ledger.noBuy(s.noBuy);
+  $('nbon').hidden = !st;
+  $('nbform').hidden = !!st;
+  if (!st) return;
+  const types = st.types.map(TYPE_LABEL).join(', ');
+  $('nbname').textContent = st.name === 'No-buy month' ? (st.state === 'on' ? 'On now' : 'Starting soon') : st.name;
+  $('nbday').textContent = st.state === 'on' ? `day ${st.day} of ${st.of}` : `starts ${st.starts}`;
+  $('nbmore').textContent = `${types} ${st.types.length === 1 ? 'is' : 'are'} paused until ${st.until}. Everything else goes through as usual.`;
+}
+
+$('nbform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const types = [...f.querySelectorAll('input[name="types"]:checked')].map((i) => i.value);
+  if (!types.length) { $('nbsaved').textContent = 'Pick at least one kind of shop to pause.'; return; }
+  const r = await chrome.runtime.sendMessage({ type: 'noBuy', action: 'start', start: f.start.value, types });
+  $('nbsaved').textContent = r && r.ok ? 'Started.' : r && r.reason === 'locked' ? 'No-buy month needs a plan.' : "Couldn't start it.";
+  render();
+});
+$('nbend').addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'noBuy', action: 'end' });
+  $('nbsaved').textContent = 'Ended.';
+  render();
+});
+
 chrome.storage.onChanged.addListener(() => render());
-render().then(() => { if (location.hash === '#budget') $('budget').scrollIntoView(); });
+render().then(() => { if (['#budget', '#nobuy'].includes(location.hash)) $(location.hash.slice(1)).scrollIntoView(); });

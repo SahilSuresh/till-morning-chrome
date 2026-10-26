@@ -22,11 +22,12 @@ ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--
 .btn[disabled] { opacity: .55; cursor: default; box-shadow: none; }
 .status { margin-top: 10px; font-weight: 700; }
 .status.ok { color: var(--mint); }
-.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
 .plan { position: relative; text-align: left; background: var(--raised); color: var(--t1); border: 2px solid var(--edge); border-radius: 16px; padding: 12px 14px; }
 .plan[aria-checked="true"] { border-color: var(--blue-l); background: #232A6E; }
 .plan b { display: block; font: 600 22px var(--display); }
 .plan span { color: var(--t2); font-size: 13px; }
+.plan.founding .tag { background: var(--amber, #FFC94D); }
 .plan .tag { position: absolute; top: -10px; right: 10px; background: var(--lilac); color: var(--ink); border-radius: 99px; padding: 1px 8px; font-size: 11.5px; font-weight: 800; }
 .now { font: 600 18px var(--display); }
 .warn { color: var(--amber); }
