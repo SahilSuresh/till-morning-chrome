@@ -1,0 +1,114 @@
+{
+  "manifest_version": 3,
+  "name": "Till Morning",
+  "short_name": "Till Morning",
+  "description": "Checks your checkout: do you need it, and is it real? Reads pages on this computer only.",
+  "version": "0.5.1",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Till Morning",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background/sw.js"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.shein.co.uk/*",
+    "*://*.shein.com/*",
+    "*://*.temu.com/*",
+    "*://*.asos.com/*",
+    "*://*.amazon.co.uk/*",
+    "*://*.vinted.co.uk/*",
+    "*://*.ebay.co.uk/*",
+    "*://*.etsy.com/*",
+    "*://*.aliexpress.com/*",
+    "*://*.zara.com/*",
+    "*://*.hm.com/*",
+    "*://*.boohoo.com/*",
+    "*://*.prettylittlething.com/*",
+    "*://*.next.co.uk/*",
+    "*://*.argos.co.uk/*",
+    "*://*.johnlewis.com/*",
+    "*://*.very.co.uk/*",
+    "*://*.currys.co.uk/*",
+    "*://*.primark.com/*",
+    "*://*.uniqlo.com/*",
+    "*://*.nike.com/*",
+    "*://*.jdsports.co.uk/*",
+    "*://*.selfridges.com/*",
+    "*://*.marksandspencer.com/*",
+    "*://*.boots.com/*",
+    "*://*.sephora.co.uk/*",
+    "*://*.lookfantastic.com/*",
+    "*://*.deliveroo.co.uk/*",
+    "*://*.just-eat.co.uk/*",
+    "*://*.ubereats.com/*",
+    "https://api.revenuecat.com/*"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.shein.co.uk/*",
+        "*://*.shein.com/*",
+        "*://*.temu.com/*",
+        "*://*.asos.com/*",
+        "*://*.amazon.co.uk/*",
+        "*://*.vinted.co.uk/*",
+        "*://*.ebay.co.uk/*",
+        "*://*.etsy.com/*",
+        "*://*.aliexpress.com/*",
+        "*://*.zara.com/*",
+        "*://*.hm.com/*",
+        "*://*.boohoo.com/*",
+        "*://*.prettylittlething.com/*",
+        "*://*.next.co.uk/*",
+        "*://*.argos.co.uk/*",
+        "*://*.johnlewis.com/*",
+        "*://*.very.co.uk/*",
+        "*://*.currys.co.uk/*",
+        "*://*.primark.com/*",
+        "*://*.uniqlo.com/*",
+        "*://*.nike.com/*",
+        "*://*.jdsports.co.uk/*",
+        "*://*.selfridges.com/*",
+        "*://*.marksandspencer.com/*",
+        "*://*.boots.com/*",
+        "*://*.sephora.co.uk/*",
+        "*://*.lookfantastic.com/*",
+        "*://*.deliveroo.co.uk/*",
+        "*://*.just-eat.co.uk/*",
+        "*://*.ubereats.com/*"
+      ],
+      "js": [
+        "src/shared/rules.js",
+        "src/shared/reader.js",
+        "src/shared/ledger.js",
+        "src/content/lines.js",
+        "src/engine/scamcheck.js",
+        "src/content/snapshot.js",
+        "src/content/checkout.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

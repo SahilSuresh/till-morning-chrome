@@ -1,0 +1,154 @@
+{
+  "_note": "Fingerprints of wording copied across known fake shops. Every phrase in 'all' must appear. Fill this from the dev set only, never from the frozen test set. v1 (25 Oct 2026): mined from the 40 dev fakes; each phrase appears on 3+ dev fakes (2+ for pairs) and on none of the dev real shops or 70 background UK shops.",
+  "items": [
+    {
+      "id": "express-yourself-about",
+      "all": [
+        "would like to be here for you for a lifetime",
+        "negotiate or produce the best deal for you"
+      ]
+    },
+    {
+      "id": "passion-uniqueness-about",
+      "all": [
+        "we love every passion and interest on earth"
+      ]
+    },
+    {
+      "id": "contact-us-on",
+      "all": [
+        "would love to hear from you, contact us on",
+        "please do not hesitate to contact us"
+      ]
+    },
+    {
+      "id": "us-law-disclaimer",
+      "all": [
+        "all related disclaimers shall be interpreted and enforced in accordance with the laws of the united states"
+      ]
+    },
+    {
+      "id": "share-for-discount",
+      "all": [
+        "share on social profile and get discount code"
+      ]
+    },
+    {
+      "id": "legality-legitimacy-privacy",
+      "all": [
+        "principles of legality, legitimacy, and transparency"
+      ]
+    },
+    {
+      "id": "delivery-two-parts",
+      "all": [
+        "the time frame for order delivery is divided into two parts"
+      ]
+    },
+    {
+      "id": "express-company-fee",
+      "all": [
+        "the specific fee should be based on the express company you choose"
+      ]
+    },
+    {
+      "id": "insured-worldwide-badge",
+      "all": [
+        "insured worldwide shipping",
+        "each order includes real-time tracking details"
+      ]
+    },
+    {
+      "id": "small-chat-box",
+      "all": [
+        "see that small chat box at the bottom right corner"
+      ]
+    },
+    {
+      "id": "auto-discount-no-codes",
+      "all": [
+        "discounts would automatically apply and couldn"
+      ]
+    },
+    {
+      "id": "hundreds-across-world",
+      "all": [
+        "every day we deliver to hundreds of customers across the world"
+      ]
+    },
+    {
+      "id": "english-input-method",
+      "all": [
+        "required to be english input method"
+      ]
+    },
+    {
+      "id": "tracking-wait-patiently",
+      "all": [
+        "tracking status might take a few days to be updated"
+      ]
+    },
+    {
+      "id": "custom-collection-profession",
+      "all": [
+        "collection for every profession, hobby, sport"
+      ]
+    },
+    {
+      "id": "plan-to-have-it",
+      "all": [
+        "we plan to have it there for you"
+      ]
+    },
+    {
+      "id": "right-here-on",
+      "all": [
+        "whatever you need, it's right here on"
+      ]
+    },
+    {
+      "id": "vocational-address",
+      "all": [
+        "instead of your vocational address"
+      ]
+    },
+    {
+      "id": "consult-deal-program",
+      "all": [
+        "consult with our customer service to deal with"
+      ]
+    },
+    {
+      "id": "reserved-disposal",
+      "all": [
+        "reserved for the customer's disposal"
+      ]
+    },
+    {
+      "id": "bumped-damaged",
+      "all": [
+        "has been bumped or damaged"
+      ]
+    },
+    {
+      "id": "differs-greatly-size",
+      "all": [
+        "differs greatly from the size of your order"
+      ]
+    },
+    {
+      "id": "picture-in-the-ad",
+      "all": [
+        "difference between the picture in the ad and the actual item"
+      ]
+    },
+    {
+      "id": "trusting-us-cloud",
+      "all": [
+        "thank you for trusting us with your personal information",
+        "it and cloud service providers",
+        "all payment transactions are encrypted using ssl technology"
+      ]
+    }
+  ]
+}

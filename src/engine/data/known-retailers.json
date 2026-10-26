@@ -1,0 +1,21 @@
+{
+  "_note": "UK retailers and marketplaces that legitimately sell big brands, including discount stockists. A shop here never gets the brand-discount or lookalike signal and is capped at 'Worth a closer look'. The first 30 match the Safari extension's list.",
+  "domains": [
+    "shein.co.uk", "shein.com", "temu.com", "asos.com", "amazon.co.uk", "vinted.co.uk", "ebay.co.uk", "etsy.com",
+    "aliexpress.com", "zara.com", "hm.com", "boohoo.com", "prettylittlething.com", "next.co.uk", "argos.co.uk",
+    "johnlewis.com", "very.co.uk", "currys.co.uk", "primark.com", "uniqlo.com", "nike.com", "jdsports.co.uk",
+    "selfridges.com", "marksandspencer.com", "boots.com", "sephora.co.uk", "lookfantastic.com", "deliveroo.co.uk",
+    "just-eat.co.uk", "ubereats.com",
+    "footlocker.co.uk", "schuh.co.uk", "office.co.uk", "size.co.uk", "footasylum.com", "endclothing.com",
+    "sportsdirect.com", "frasers.com", "flannels.com", "houseoffraser.co.uk", "harrods.com", "libertylondon.com",
+    "zalando.co.uk", "tkmaxx.com", "mandmdirect.com", "secretsales.com", "very.co.uk", "littlewoods.com",
+    "ao.com", "johnlewis.co.uk", "game.co.uk", "smythstoys.com", "hamleys.com", "the-entertainer.com",
+    "lakeland.co.uk", "dunelm.com", "wayfair.co.uk", "ikea.com", "hollandandbarrett.com", "superdrug.com",
+    "notonthehighstreet.com", "depop.com", "ebay.com", "amazon.com", "facebook.com", "instagram.com",
+    "riverisland.com", "newlook.com", "matalan.co.uk", "debenhams.com", "tesco.com", "sainsburys.co.uk",
+    "asda.com", "ocado.com", "waitrose.com", "boden.co.uk", "whitestuff.com", "fatface.com", "mountainwarehouse.com",
+    "blacks.co.uk", "milletsports.co.uk", "cotswoldoutdoor.com", "sweatybetty.com", "gymshark.com", "jdwilliams.co.uk",
+    "backmarket.co.uk", "musicmagpie.co.uk", "giffgaff.com", "box.co.uk", "scan.co.uk", "overclockers.co.uk",
+    "screwfix.com", "toolstation.com", "bandq.co.uk", "diy.com", "wickes.co.uk", "halfords.com"
+  ]
+}

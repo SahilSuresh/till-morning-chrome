@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your plan · Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <h1>Your plan</h1>
+
+    <section class="card" aria-labelledby="now" id="nowbox">
+      <div class="now" id="now">…</div>
+      <p class="muted" id="nowmore"></p>
+    </section>
+
+    <section class="card" aria-labelledby="h-pick" id="pickbox">
+      <h2 id="h-pick">Keep the pause</h2>
+      <div class="plans" role="radiogroup" aria-label="Plan">
+        <button class="plan" role="radio" aria-checked="true" data-period="yearly"><span class="tag">Best value</span><b id="py">£24.99 a year</b><span id="pym">about £2.08 a month</span></button>
+        <button class="plan" role="radio" aria-checked="false" data-period="monthly"><b id="pm">£3.99 a month</b><span>cancel any month</span></button>
+      </div>
+      <button class="btn primary" id="buy" style="margin-top:14px">Continue with yearly</button>
+      <p class="muted small" id="buynote">Cancel in one click from this page. For a yearly plan, you get a reminder 7 days before it renews.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-manage" id="managebox" hidden>
+      <h2 id="h-manage">Change or cancel</h2>
+      <p class="muted">Cancelling stops the next payment. The pause stays on until the end of what you've paid for.</p>
+      <button class="btn second inline" id="manage">Manage or cancel</button>
+      <p class="muted small" id="managenote" hidden>To change or cancel, use the link in the receipt email from the payment page.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-what">
+      <h2 id="h-what">What's in it</h2>
+      <h3>With a plan</h3>
+      <ul class="ticks">
+        <li>The checkout pause: park the basket till morning, or a reminder in an hour</li>
+        <li>Night lock: browse all night, checkout opens at 07:00</li>
+        <li>The over-budget check, with a monthly budget or a limit per order</li>
+        <li>Take one out to fit: the one thing to take out to get back under (on the 30 big shops)</li>
+        <li>Orders counted from thank-you pages, pay-later counted in full with what's still to pay</li>
+        <li>"Sent it back", "Add an order", and a month that starts on payday</li>
+        <li>The spending report, week or month</li>
+        <li>No-buy month: pause the kinds of shop you pick</li>
+      </ul>
+      <h3>Free for everyone <span class="free">Free</span></h3>
+      <ul class="ticks">
+        <li>The scam check at checkout</li>
+        <li>"Is this legit?" on any page</li>
+        <li>How to check a shop yourself</li>
+      </ul>
+    </section>
+    <p class="fine">When a plan or the free week ends, the pause switches off straight away, and your log and settings are kept. <a href="privacy.html">Privacy</a></p>
+  </main>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/rules.js"></script>
+  <script src="../shared/ledger.js"></script>
+  <script src="../shared/plan.js"></script>
+  <script src="plan.js"></script>
+</body>
+</html>

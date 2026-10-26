@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spending report · Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <header class="top">
+      <h1 id="title">Spending</h1>
+      <div class="tabs" role="tablist" aria-label="Range">
+        <button role="tab" data-range="week" aria-selected="false">This week</button>
+        <button role="tab" data-range="month" aria-selected="true">This month</button>
+      </div>
+    </header>
+
+    <section class="card total" aria-label="Total">
+      <div><b id="total">£0.00</b> <span class="muted" id="of"></span></div>
+      <div class="bar" id="barwrap" hidden><i id="bar"></i></div>
+      <div class="split muted small"><span id="left"></span><span id="later"></span></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-types">
+      <h2 id="h-types">Where it went</h2>
+      <div id="types" class="lines"></div>
+    </section>
+
+    <section class="card lines" aria-label="The month in numbers" id="facts"></section>
+    <p class="fine">Made on this computer from your own log. No bank link.</p>
+
+    <section aria-labelledby="h-orders" class="stack">
+      <div class="split"><h2 id="h-orders">Orders</h2><span class="muted small" id="range"></span></div>
+      <div id="orders" class="stack"></div>
+      <p class="muted empty" id="noorders" hidden>No orders counted yet. When you buy from a shop Till Morning reads, the order is counted on the thank-you page.</p>
+      <details class="card" id="add">
+        <summary>+ Add an order</summary>
+        <form id="addform" class="form">
+          <label>Shop or note<input type="text" name="host" required maxlength="60" placeholder="e.g. boots.com, bought on my phone"></label>
+          <label>Amount, £<input type="number" name="total" required min="0.01" step="0.01" inputmode="decimal"></label>
+          <label>Date<input type="date" name="date" required></label>
+          <label>Paid with
+            <select name="payLater">
+              <option value="">Card or cash</option>
+              <option>Klarna</option><option>Clearpay</option><option>PayPal Pay in 3</option><option>Laybuy</option><option>Zilch</option>
+            </select>
+          </label>
+          <button class="btn primary" type="submit">Add it</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card stack" id="budget" aria-labelledby="h-budget">
+      <h2 id="h-budget">Your budget</h2>
+      <p class="muted small">Set a monthly budget, a limit per order, or both. At checkout, Till Morning tells you when a basket goes over, and you can still buy it after a minute.</p>
+      <form id="budgetform" class="form">
+        <label>Monthly budget, £<input type="number" name="monthly" min="0" step="1" inputmode="decimal" placeholder="none"></label>
+        <label>Limit per order, £<input type="number" name="perOrder" min="0" step="1" inputmode="decimal" placeholder="none"></label>
+        <label>Month starts on day<input type="number" name="payday" min="1" max="28" step="1"></label>
+      </form>
+      <p class="muted small" id="saved" aria-live="polite"></p>
+    </section>
+
+    <section class="card stack" id="nobuy" aria-labelledby="h-nobuy">
+      <h2 id="h-nobuy">No-buy month</h2>
+      <div id="nbon" class="stack" hidden>
+        <div><b class="nbname" id="nbname"></b> <span class="muted small" id="nbday"></span></div>
+        <p class="muted small" id="nbmore"></p>
+        <div><button class="btn second inline" id="nbend" type="button">End it now</button></div>
+      </div>
+      <form id="nbform" class="stack">
+        <p class="muted small">Pause the kinds of shop you pick, for a month. Everything else, like food shops and bills, goes through as usual, and something essential can always go through after a minute. Paused baskets can wait in the waiting room until the month is over.</p>
+        <fieldset class="picks" id="nbtypes"><legend class="muted small">Pause</legend></fieldset>
+        <label class="pick-start">Starts
+          <select name="start"><option value="next" id="nbnext">1 November, a calendar month</option><option value="today">Today, for a month</option></select>
+        </label>
+        <div><button class="btn primary inline" type="submit">Start the no-buy month</button></div>
+      </form>
+      <p class="muted small" id="nbsaved" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="../shared/rules.js"></script>
+  <script src="../shared/store.js"></script>
+  <script src="../shared/ledger.js"></script>
+  <script src="report.js"></script>
+</body>
+</html>

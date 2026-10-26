@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Shop</title></head>
+<body><div id="app"><h1>New in</h1><a href="/checkout" id="go">Checkout</a></div>
+<script>
+  document.getElementById('go').addEventListener('click', (e) => {
+    e.preventDefault();
+    history.pushState({}, '', '/checkout');
+    document.getElementById('app').innerHTML = '<h1>Checkout</h1><p>Loading your bag…</p>';
+    setTimeout(() => {
+      document.getElementById('app').innerHTML = '<h1>Checkout</h1><p>Bag (1)</p><p>Total</p><p>£24.00</p><button>Pay now</button>';
+    }, 2500);
+  });
+</script></body></html>

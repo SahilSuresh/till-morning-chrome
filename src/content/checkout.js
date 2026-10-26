@@ -1,0 +1,519 @@
+// Till Morning for Chrome: the cards on shop pages (from the Safari extension's content.js).
+// At checkout it reads the basket total from the page, on this computer only, and offers to park
+// the basket till morning, or says plainly when the basket is over budget. On a thank-you page it
+// counts the order. Each card shows once per page. After the free week, without a plan, only the
+// free shop check runs. In a no-buy month, a paused shop type gets the no-buy card instead; on the
+// 30 big shops, an over-budget basket also gets "Take one out to fit" when one thing would do it.
+(() => {
+  if (window.top !== window || window.__tillMorning) return;
+  window.__tillMorning = true;
+
+  const { reader, rules, ledger } = globalThis.TM;
+  const host = ledger.shopOf(location.hostname);
+  const seenKey = (kind) => `tm_${kind}_${location.pathname}`;
+  const seen = (kind) => { try { return !!sessionStorage.getItem(seenKey(kind)); } catch (e) { return false; } };
+  const markSeen = (kind) => { try { sessionStorage.setItem(seenKey(kind), '1'); } catch (e) { /* storage blocked */ } };
+
+  const ask = (message) =>
+    new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(message, (reply) => resolve(chrome.runtime.lastError ? null : reply));
+      } catch (e) {
+        resolve(null); // extension reloaded under the page
+      }
+    });
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const { money, pounds } = rules;
+
+  // ---- The card ----------------------------------------------------------------------------------
+  const css = `
+    :host { all: initial; }
+    .dim { position: fixed; inset: 0; background: rgba(6,6,28,.45); z-index: 2147483646; animation: fade .25s ease-out; }
+    .card { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; width: 360px; max-width: calc(100vw - 40px);
+      max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; background: #15183F; color: #F3F2FF;
+      border: 1.5px solid #2E3374; border-radius: 24px; padding: 16px 18px; box-shadow: 0 20px 40px -12px rgba(0,0,0,.6);
+      font: 500 15px/1.45 "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif; animation: up .34s cubic-bezier(.2,.8,.2,1); }
+    .brand { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: #8A8EC6; }
+    .dot { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg,#5B76FF,#4361FF); display: grid; place-items: center; color: #fff; font-size: 12px; }
+    .x { margin-left: auto; background: none; border: 0; color: #8A8EC6; font-size: 18px; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+    h2 { margin: 10px 0 0; font: 600 21px/1.15 "Fredoka", "SF Pro Rounded", ui-rounded, system-ui, sans-serif; }
+    p { margin: 6px 0 0; color: #B4B6E4; font-size: 14.5px; }
+    .rule { margin-top: 12px; background: #1C2057; border-radius: 18px; padding: 12px 14px; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .row + .row { margin-top: 4px; }
+    .lab { font-size: 13.5px; color: #B4B6E4; font-weight: 700; }
+    .val { font: 600 16px "Fredoka", ui-rounded, system-ui, sans-serif; }
+    .big { font: 600 20px "Fredoka", ui-rounded, system-ui, sans-serif; color: #93A5FF; }
+    .when { text-align: right; font-size: 13px; color: #B4B6E4; font-weight: 600; }
+    .small { font-size: 12.5px; color: #B4B6E4; font-weight: 600; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { background: #C4B5FD; color: #14163A; border-radius: 99px; padding: 3px 9px; font-size: 11.5px; font-weight: 800; }
+    .bar { position: relative; height: 8px; margin: 10px 0 6px; border-radius: 99px; background: #2A2F72; overflow: hidden; display: flex; }
+    .bar i { display: block; height: 100%; }
+    .bar .spent { background: #93A5FF; }
+    .bar .basket { background: repeating-linear-gradient(45deg,#FF8A7A 0 5px,#E86A5A 5px 10px); }
+    .bar.full .spent { background: #FFB45C; }
+    .pill { background: rgba(255,138,122,.18); color: #FFB3A8; border-radius: 99px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
+    .ok { color: #6EE7B7; }
+    .note { margin-top: 10px; font-size: 13px; color: #B4B6E4; background: rgba(139,92,246,.18); border-radius: 12px; padding: 8px 10px; }
+    .note b { color: #F3F2FF; }
+    .plan .chip { background: #2E3374; color: #F3F2FF; }
+    button { font: inherit; border: 0; cursor: pointer; }
+    button:focus-visible { outline: 2px solid #93A5FF; outline-offset: 2px; }
+    .main { margin-top: 14px; width: 100%; padding: 12px; border-radius: 99px; background: linear-gradient(180deg,#5B76FF,#4361FF); color: #fff;
+      font: 600 16px "Fredoka", ui-rounded, system-ui, sans-serif; box-shadow: 0 4px 0 #2A3BC0; }
+    .main:active { transform: translateY(3px); box-shadow: 0 1px 0 #2A3BC0; }
+    .second { margin-top: 10px; width: 100%; padding: 11px; border-radius: 99px; background: #1E2256; color: #F3F2FF; border: 1.5px solid #282C68;
+      font: 600 15px "Fredoka", ui-rounded, system-ui, sans-serif; box-shadow: 0 3px 0 #282C68; }
+    .ghost { margin-top: 8px; width: 100%; padding: 6px; background: transparent; color: #93A5FF; font-size: 14px; font-weight: 700; }
+    .ghost[disabled] { color: #8A8EC6; cursor: default; }
+    .fine { margin: 8px 0 0; font-size: 12px; color: #8A8EC6; text-align: center; }
+    .check { margin-top: 12px; border-radius: 14px; padding: 9px 12px; font-size: 13px; font-weight: 600; background: #1C2057; color: #B4B6E4; }
+    .check b { color: #F3F2FF; }
+    .check.ok b { color: #6EE7B7; }
+    .check.look { background: rgba(255,201,77,.12); }
+    .check.look b { color: #FFC94D; }
+    .check ul, .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
+    .check li { margin-top: 3px; }
+    .check li::before { content: "! "; color: #FFC94D; font-weight: 800; }
+    .reasons li { display: flex; gap: 8px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; }
+    .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: rgba(255,143,120,.2); color: #FF8F78; display: grid; place-items: center; font-size: 11px; font-weight: 900; }
+    .link { background: none; padding: 0; margin-top: 6px; color: #93A5FF; font-weight: 700; font-size: 13px; text-decoration: underline; }
+    .main.danger { background: linear-gradient(180deg,#FF9E8A,#F0715A); box-shadow: 0 4px 0 #B84A36; color: #2A0E08; }
+    .pulse { animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .55; } }
+    .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.35); }
+    .fit .lab { color: #FFC94D; }
+    .fit p { margin-top: 4px; font-size: 14px; }
+    .fit p b { color: #F3F2FF; }
+    .types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .types span { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #1E2256; color: #8A8EC6; border: 1.5px solid #282C68; }
+    .types span.on { background: #C4B5FD; color: #14163A; border-color: #C4B5FD; }
+    .done { text-align: center; }
+    .moon { font-size: 40px; margin-top: 4px; }
+    @keyframes up { from { transform: translateY(16px); opacity: .6; } }
+    @keyframes fade { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .dim, .card, .pulse { animation: none; } }
+  `;
+
+  // Puts a card on the page in a closed shadow root, so the shop's styles and scripts can't reach it.
+  function mount(html, { label, modal = true, onClose = () => {} }) {
+    const root = document.createElement('div');
+    root.setAttribute('data-till-morning', '');
+    const shadow = root.attachShadow({ mode: 'closed' });
+    const brand = (what = host) => `<div class="brand"><span class="dot">☾</span> Till Morning · ${esc(what)}<button class="x" data-act="close" aria-label="Close">×</button></div>`;
+    shadow.innerHTML = `<style>${css}</style>${modal ? '<div class="dim"></div>' : ''}
+      <div class="card" role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${esc(label)}">${brand()}${html}</div>`;
+    document.documentElement.appendChild(root);
+    const card = shadow.querySelector('.card');
+    let closed = false;
+    // Escape closes the card wherever focus is (after a slow door starts its button is disabled
+    // and focus drops back to the page, outside the card).
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      root.remove();
+      document.removeEventListener('keydown', onKey, true);
+      onClose();
+    };
+    document.addEventListener('keydown', onKey, true);
+    const done = (title, body, icon = '🌙') => {
+      card.classList.add('done');
+      card.innerHTML = `<div class="moon">${icon}</div><h2>${esc(title)}</h2><p>${esc(body)}</p><button class="main" data-act="close">Close</button>`;
+      card.querySelector('.main').focus();
+    };
+    const on = (handlers) =>
+      shadow.addEventListener('click', async (e) => {
+        if (e.target.classList.contains('dim')) return close();
+        const b = e.target.closest('[data-act]');
+        if (!b) return;
+        if (b.dataset.act === 'close') return close();
+        if (handlers[b.dataset.act]) handlers[b.dataset.act](b);
+      });
+    // Swap what the card says, keeping the card where it is.
+    const render = (inner, what) => {
+      card.classList.remove('done');
+      card.innerHTML = brand(what) + inner;
+    };
+    return { shadow, card, close, done, on, render, isOpen: () => !closed };
+  }
+
+  // The slow door: a minute, no telling off, then the button lets you through.
+  function slowDoor(button, then = 'Carry on to checkout', act = 'through') {
+    button.disabled = true;
+    let left = 60;
+    const tick = () => {
+      if (!button.isConnected) return;
+      if (left <= 0) { button.disabled = false; button.dataset.act = act; button.textContent = then; return; }
+      button.textContent = `Take a minute: ${left} s`;
+      left -= 1;
+      setTimeout(tick, 1000);
+    };
+    tick();
+  }
+
+  // ---- The shop check ------------------------------------------------------------------------------
+  // On the 30 big shops in the manifest there's nothing to check. Anywhere else (when you've let
+  // Till Morning check every shop's checkout) it gathers the shop's pages and asks the engine.
+  const checkable = () => !ledger.bundled(location.hostname) && TM.snapshot && TM.scam;
+
+  async function shopCheck() {
+    try {
+      const snapshot = await TM.snapshot.build({ kind: 'checkout' });
+      return await ask({ type: 'scan', snapshot });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const reasonsList = (r) => r.reasons.map((x) => `<li>${esc(x)}</li>`).join('');
+  function checkRow(r) {
+    if (r.level === 'look') {
+      return `<div class="check look"><b>? Worth a closer look</b><ul>${reasonsList(r)}</ul>
+        <button class="link" data-act="howto">How to check it yourself</button></div>`;
+    }
+    const age = r.lookupFailed ? ' The registry didn\'t answer, so the site\'s age wasn\'t checked.' : '';
+    return `<div class="check ok"><b>✓ No risk signals found on this shop.</b> That isn't a guarantee.${age}</div>`;
+  }
+
+  function scamCard(r) {
+    const n = r.count || r.reasons.length;
+    return `
+      <h2>Hold on. This shop shows ${n} risk signal${n === 1 ? '' : 's'}.</h2>
+      <ul class="reasons">${r.reasons.map((x) => `<li><span class="xx">✕</span><span>${esc(x)}</span></li>`).join('')}</ul>
+      ${n > r.reasons.length ? `<button class="link" data-act="howto">and ${n - r.reasons.length} more</button>` : ''}
+      <button class="main danger" data-act="leave">Leave this shop</button>
+      <button class="second" data-act="howto">Show me how to check</button>
+      <button class="ghost" data-act="trust">I trust this shop, carry on</button>
+      <p class="fine">Risk signals, not proof. Checked on this computer.</p>`;
+  }
+
+  const scamActions = (r, c, afterTrust) => ({
+    leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
+    howto: () => ask({ type: 'howto', domain: r.domain, reasons: r.all || r.reasons, level: r.level }),
+    trust: async () => {
+      await ask({ type: 'trust', domain: r.domain });
+      afterTrust ? afterTrust() : c.close();
+    },
+  });
+
+  // ---- At checkout ---------------------------------------------------------------------------------
+  let shown = false;
+
+  async function showCheckout({ total, items, offers = [] }) {
+    shown = true;
+    markSeen('checkout');
+    const w = (await ask({ type: 'checkout', price: total, items, host })) || {};
+    if (w.locked) {
+      if (checkable()) freeCheck();
+      return;
+    }
+    const m = w.meter;
+    const over = w.over;
+    const what = `${host} basket${items ? `, ${rules.items(items)}` : ''}`;
+    const work = w.work ? ` That's about ${w.work} of your work.` : '';
+    const nightLine = w.night ? ` Night lock is on until ${esc(w.nightEnds)}.` : '';
+    // The shop offers pay-later; nobody has chosen it yet, so the note says "if".
+    const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
+    const later = offers.length ? `<div class="note">If you ${esc(how)}, the whole ${money(total)} still counts as spent now.</div>` : '';
+    const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
+
+    // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
+    // whose price gets the basket under. Only when the lines add up to the total.
+    let fit = null;
+    let fitLines = null;
+    if (over && !w.noBuy && ledger.bundled(location.hostname) && TM.lines) {
+      try {
+        fitLines = TM.lines.read(document, { total, items });
+        fit = fitLines && ledger.fit(fitLines, over.by);
+      } catch (e) {
+        fit = null;
+      }
+    }
+
+    let html;
+    if (w.noBuy) {
+      const nb = w.noBuy;
+      html = `
+        <h2>${esc(nb.type === 'Other' ? 'This shop' : nb.type)} is paused until ${esc(nb.until)}</h2>
+        <p>${nb.setOn ? `You set this on ${esc(nb.setOn)}. ` : ''}This basket is ${pounds(total)}.</p>
+        <div class="types">${ledger.NOBUY_TYPES.map((t) => `<span class="${nb.types.includes(t) ? 'on' : ''}">${esc(t === 'Other' ? 'Other shops' : t)}</span>`).join('')}</div>
+        <button class="main" data-act="later">Save it for ${esc(nb.later)}</button>
+        <button class="second" data-act="close">Close</button>
+        <button class="ghost" data-act="essential">It's essential (60-second wait)</button>
+        <p class="fine">${esc(nb.name)}, day ${nb.day} of ${nb.of}. Saved baskets come back in your waiting room on ${esc(nb.until)}.</p>`;
+    } else if (over) {
+      const monthly = over.kind === 'monthly';
+      const b = m.budget.monthly;
+      const pct = (v) => Math.max(0, Math.min(100, (v / b) * 100)).toFixed(1);
+      const bar = monthly
+        ? `<div class="bar"><i class="spent" style="width:${pct(m.spent)}%"></i><i class="basket" style="width:${(pct(m.spent + total) - pct(m.spent)).toFixed(1)}%"></i></div>
+           <div class="row small"><span>${esc(m.month)}: ${money(m.spent)} of ${money(b)} spent</span><span class="pill">${money(over.by)} over</span></div>`
+        : '';
+      html = `
+        <h2>${monthly ? `This basket is ${money(over.by)} over your budget` : `This basket is ${money(over.by)} over your ${money(over.cap)} limit per order`}</h2>
+        <div class="rule">
+          <div class="row"><span class="lab">This basket</span><span class="val">${pounds(total)}</span></div>
+          <div class="row"><span class="lab">${monthly ? 'Budget left' : 'Your limit per order'}</span><span class="val">${pounds(monthly ? over.left : over.cap)}</span></div>
+          ${bar}
+        </div>
+        <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
+        <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}</div>
+        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
+        ${later}
+        <button class="main" data-act="park">Park it till morning</button>
+        <button class="second" data-act="back">Back to my basket</button>
+        <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button>
+        <p class="fine">Logged as "at checkout". It only counts once the order goes through.</p>`;
+    } else {
+      const left = m && m.budget.monthly > 0 ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
+      const ruleBox = w.waits
+        ? `<div class="rule"><div class="row"><span class="lab">It waits</span><span class="big">${esc(w.waits)}</span></div>
+             <div class="when">Ready ${esc(w.ready)}</div>${chips}</div>`
+        : '';
+      const buttons = w.night
+        ? `<button class="main" data-act="park">Park it till morning</button>
+           <button class="second" data-act="close">Close</button>
+           <button class="ghost" data-act="urgent">It's urgent</button>`
+        : `<button class="main" data-act="park">Park the basket till morning</button>
+           <button class="second" data-act="remind">Remind me in 1 hour</button>
+           <button class="ghost" data-act="close">I planned this, carry on</button>`;
+      html = `
+        <h2>${w.night ? "It's late. This can wait till morning." : "You're at checkout"}</h2>
+        <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${esc(work)}${w.night ? nightLine : ' Sleep on it?'}${left}</p>
+        ${ruleBox}${later}
+        ${buttons}
+        <p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p>`;
+    }
+
+    // What happened at an over-budget check goes in the report: parked, back, or went ahead.
+    let outcome = null;
+    const record = (o) => {
+      if (outcome) return;
+      if (w.noBuy) {
+        outcome = o === 'back' ? 'closed' : o;
+        ask({ type: 'moment', kind: 'nobuy', host, total, outcome });
+        return;
+      }
+      if (!over) return;
+      outcome = o;
+      ask({ type: 'moment', host, total, by: over.by, outcome: o });
+    };
+    const checking = checkable();
+    // The shop check looks the shop's address up at its registry, so "nothing is sent" stops being true.
+    if (checking) html = html.replace('Nothing is sent anywhere.', "Only the shop's web address is looked up.");
+    const pending = checking ? '<div class="check pulse" data-check>Checking this shop…</div>' : '';
+    const withCheck = (row) => html.replace('</h2>', `</h2>${row}`);
+    const c = mount(withCheck(pending), { label: 'Till Morning at checkout', onClose: () => record('back') });
+    const payload = { price: total, items, host, url: location.href, what };
+    let check = null;
+    const backToBasket = () => { c.render(withCheck(check && check.level !== 'high' ? checkRow(check) : '')); c.shadow.querySelector('.main').focus({ preventScroll: true }); };
+    c.on({
+      leave: () => (history.length > 1 ? history.back() : ask({ type: 'leave' })),
+      howto: () => check && ask({ type: 'howto', domain: check.domain, reasons: check.all || check.reasons, level: check.level }),
+      trust: async () => { if (check) await ask({ type: 'trust', domain: check.domain }); check = null; backToBasket(); },
+      park: async () => {
+        record('parked');
+        const r = await ask({ type: 'park', ...payload });
+        return r && r.ok
+          ? c.done('Parked. Sleep on it.', `Your basket stays in ${host}, and the checkout waits. It's in your waiting room till ${r.ready}. Morning-you gets the final say.`)
+          : c.done("Couldn't park it", 'Reload the page and try again.');
+      },
+      remind: async () => {
+        const r = await ask({ type: 'remind', ...payload });
+        return r && r.ok ? c.done("I'll ask again in an hour", `Your ${host} basket will be in a notification at ${r.ready}.`) : c.done("Couldn't set the reminder", 'Reload the page and try again.');
+      },
+      back: () => { record('back'); c.close(); },
+      later: async () => {
+        record('saved');
+        const r = await ask({ type: 'saveForLater', ...payload });
+        return r && r.ok
+          ? c.done(`Saved for ${w.noBuy.later}`, `Your basket stays in ${host}. It's in your waiting room and comes back on ${r.ready}.`)
+          : c.done("Couldn't save it", 'Reload the page and try again.');
+      },
+      essential: (b) => slowDoor(b, 'Carry on to checkout', 'through-essential'),
+      'through-essential': () => { record('essential'); c.close(); },
+      fit: () => {
+        record('fit');
+        c.close();
+        showFit(fit, fitLines[fit.index].el);
+      },
+      urgent: (b) => slowDoor(b, 'Carry on to checkout', 'close'),
+      sure: (b) => slowDoor(b, 'Carry on to checkout', 'through'),
+      through: () => { record('sure'); c.close(); },
+    });
+    c.shadow.querySelector('.main').focus({ preventScroll: true });
+
+    if (!checking) return;
+    const r = await shopCheck();
+    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') {
+      c.shadow.querySelector('[data-check]')?.remove();
+      return;
+    }
+    check = r;
+    if (r.level === 'high') {
+      // A likely scam matters more than the basket: the warning takes over the card, or comes back
+      // if the card was already closed.
+      if (c.isOpen()) {
+        c.render(scamCard(r), 'shop check');
+        c.shadow.querySelector('.main').focus({ preventScroll: true });
+      } else {
+        showScam(r);
+      }
+      return;
+    }
+    const row = c.shadow.querySelector('[data-check]');
+    if (row) row.outerHTML = checkRow(r);
+  }
+
+  // ---- Take one out to fit -------------------------------------------------------------------------
+  function fitBox(f, cap) {
+    const one = f.qty > 1 ? 'one ' : '';
+    const fits = cap ? `fits your ${money(cap)} limit` : 'fits your budget';
+    const spare = f.under > 0 ? `, with ${money(f.under)} to spare` : '';
+    return `<div class="fit">
+        <div class="row"><span class="lab">Take one out to fit</span></div>
+        <p>Without ${one}<b>${esc(f.name)}</b> (${pounds(f.each)}), this basket ${fits}${spare}.</p>
+        <button class="link" data-act="fit">Show me which one</button>
+        <p class="small">You take it out yourself. Delivery can change if the basket gets smaller.</p>
+      </div>`;
+  }
+
+  // Rings the line in the shop's own basket. If the shopper goes back to the basket page, the same
+  // line is ringed there too (once, within half an hour, in this tab).
+  const FIT_KEY = 'tm_fit';
+  function showFit(f, el) {
+    const label = `Take ${f.qty > 1 ? 'one of these' : 'this one'} out to fit: <b>${esc(pounds(f.each))}</b>`;
+    TM.lines.highlight(el, label);
+    try { sessionStorage.setItem(FIT_KEY, JSON.stringify({ name: f.name, each: f.each, qty: f.qty, at: Date.now(), from: location.pathname })); } catch (e) { /* storage blocked */ }
+  }
+  function fitElsewhere() {
+    if (!TM.lines) return;
+    let f = null;
+    try { f = JSON.parse(sessionStorage.getItem(FIT_KEY) || 'null'); } catch (e) { return; }
+    if (!f || Date.now() - f.at > 30 * 60 * 1000 || f.from === location.pathname) return;
+    const line = TM.lines.find(document, f.name);
+    if (!line) return;
+    try { sessionStorage.removeItem(FIT_KEY); } catch (e) { /* ignore */ }
+    TM.lines.highlight(line.el, `Take ${f.qty > 1 ? 'one of these' : 'this one'} out to fit: <b>${esc(pounds(f.each))}</b>`);
+  }
+
+  // The free shop check, after the free week without a plan: a small card that checks the shop.
+  // A warning stays until you choose; a clean result goes away on its own.
+  async function freeCheck() {
+    const c = mount('', { label: 'Till Morning shop check', modal: false });
+    c.render('<div class="check pulse">Checking this shop…</div>', 'shop check');
+    const r = await shopCheck();
+    if (!c.isOpen()) return r && r.ok && r.level === 'high' ? showScam(r) : undefined;
+    if (!r || !r.ok || r.level === 'trusted' || r.level === 'unreadable') return c.close();
+    if (r.level === 'high') {
+      c.render(scamCard(r), 'shop check');
+      c.on(scamActions(r, c));
+      c.shadow.querySelector('.main').focus({ preventScroll: true });
+      return;
+    }
+    c.render(`${checkRow(r)}<button class="link" data-act="plans">The pause is off. See plans</button>`, 'shop check');
+    c.on({ ...scamActions(r, c), plans: () => ask({ type: 'openPlan' }) });
+    if (r.level !== 'look') {
+      let touched = false;
+      c.card.addEventListener('pointerenter', () => { touched = true; });
+      c.card.addEventListener('focusin', () => { touched = true; });
+      setTimeout(() => { if (!touched) c.close(); }, 10000);
+    }
+  }
+
+  // The warning on its own, when the checkout card was closed before the check finished.
+  function showScam(r) {
+    const c = mount(scamCard(r), { label: 'Till Morning shop check' });
+    c.render(scamCard(r), 'shop check');
+    c.on(scamActions(r, c));
+    c.shadow.querySelector('.main').focus({ preventScroll: true });
+  }
+
+  // ---- On a thank-you page: count the order ---------------------------------------------------------
+  let orderTries = 0;
+
+  async function countOrder({ total, items, payLater, ref }) {
+    if (orderTries++ >= 5) return;
+    const r = await ask({ type: 'order', host, total, items, payLater, ref: ref ? ledger.tag(`${host}:${ref}`) : null });
+    if (!r) return;
+    if (!r.ok) {
+      if (r.reason === 'already-counted' || r.reason === 'locked') { shown = true; markSeen('order'); }
+      return; // no total yet: try again when the page changes
+    }
+    shown = true;
+    markSeen('order');
+    const o = r.order;
+    const m = r.meter;
+    const b = m.budget.monthly;
+    let meterHtml;
+    if (b > 0) {
+      const left = b - m.spent;
+      meterHtml = `<div class="rule">
+          <div class="row"><span class="lab">${esc(m.month)} budget</span><span class="val">${money(m.spent)} of ${money(b)}</span></div>
+          <div class="bar${left < 0 ? ' full' : ''}"><i class="spent" style="width:${Math.min(100, (m.spent / b) * 100).toFixed(1)}%"></i></div>
+          <div class="row small"><span>${left >= 0 ? `${money(left)} left` : `${money(-left)} over`}</span><span>${esc(m.resets)}</span></div>
+        </div>`;
+    } else {
+      meterHtml = `<p>${esc(m.month)} so far: ${money(m.spent)}.</p>`;
+    }
+    const plan = o.plan
+      ? `<div class="note">Paid with <b>${esc(o.payLater)}</b>. The whole ${money(o.total)} counts now.
+           <div class="chips plan">${o.plan.map((i, n) => `<span class="chip">${pounds(i.amount)} ${n === 0 ? 'today' : esc(ledger.dayLabel(i.due))}</span>`).join('')}</div>
+           <div style="margin-top:6px">Still to pay later: <b>${pounds(r.stillToPay.amount)}</b> across ${r.stillToPay.plans} plan${r.stillToPay.plans === 1 ? '' : 's'}</div></div>`
+      : '';
+    const html = `
+      <h2><span class="ok">✓</span> ${money(o.total)} counted for ${esc(m.month)}</h2>
+      ${meterHtml}${plan}
+      <button class="main" data-act="close">Looks right</button>
+      <button class="second" data-act="not">Not an order</button>
+      ${o.plan ? `<button class="ghost" data-act="full">I paid in full, not with ${esc(o.payLater)}</button>` : ''}
+      <p class="fine">Read from this page, on this computer.${o.plan ? ` Dates are about right; ${esc(o.payLater)}'s app has the exact ones.` : ''}</p>`;
+    const c = mount(html, { label: 'Till Morning: order counted', modal: false });
+    c.on({
+      not: async () => {
+        const f = await ask({ type: 'fixOrder', id: o.id, status: 'not-order' });
+        if (f && f.ok) c.done('Taken off', "It won't count. If you did buy it, add it in the spending report.", '↩');
+      },
+      full: async () => {
+        const f = await ask({ type: 'fixOrder', id: o.id, full: true });
+        if (f && f.ok) c.done('Paid in full', `${money(o.total)} still counts, with nothing left to pay.`, '✓');
+      },
+    });
+  }
+
+  // ---- Watching for checkout and thank-you pages (also single-page shops) --------------------------
+  function check() {
+    if (shown) return;
+    if (ledger.bundled(location.hostname)) fitElsewhere();
+    const text = document.body ? document.body.innerText || '' : '';
+    const page = reader.readPage(location.href, text);
+    if (page.kind === 'confirmation') {
+      if (!seen('order')) countOrder(page);
+      return;
+    }
+    if (page.kind !== 'checkout' || !page.total || seen('checkout')) return;
+    showCheckout(page);
+  }
+
+  let lastUrl = location.href;
+  setTimeout(check, 1200);
+  setInterval(() => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      shown = false;
+      orderTries = 0;
+      setTimeout(check, 1200);
+    }
+  }, 1000);
+  // Totals often load late; only re-check on checkout and order pages, never on every shop page.
+  let pending = 0;
+  new MutationObserver(() => {
+    const where = location.pathname + location.search;
+    if (shown || !(reader.CHECKOUT_PATH.test(where) || reader.CONFIRM_PATH.test(where))) return;
+    clearTimeout(pending);
+    pending = setTimeout(check, 800);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();

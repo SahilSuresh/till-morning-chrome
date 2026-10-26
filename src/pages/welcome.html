@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome · Till Morning</title>
+  <link rel="stylesheet" href="../shared/night.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="dot">☾</span> Till Morning</div>
+    <header>
+      <h1>Till Morning checks your checkout</h1>
+      <p class="lead">Do you need it, and is it real? Two questions, asked just before you pay.</p>
+    </header>
+
+    <section class="card" aria-labelledby="h-week">
+      <h2 id="h-week">Your free week has started</h2>
+      <p class="muted">Everything is on for 7 days. No card, so there's nothing to cancel. After that, the pause, budget and spending report are <b id="monthly">£3.99</b> a month or <b id="yearly">£24.99</b> a year.</p>
+      <p class="muted"><span class="free">Free</span> The scam check stays free for everyone.</p>
+      <p class="muted small">You'll get a reminder 2 days before the free week ends.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-how">
+      <h2 id="h-how">What happens at checkout</h2>
+      <ul class="ticks">
+        <li>On 30 big UK shops (ASOS, Amazon, Zara, Next and more), a card shows your basket total, how long it waits, and offers to park it till morning.</li>
+        <li>With a budget set, a basket that goes over gets "This basket is £5 over your budget. Are you sure?"</li>
+        <li>On any other shop, if you allow it below, Till Morning checks the shop for scam signals before you pay.</li>
+        <li>Anywhere, the toolbar's "Is this legit?" checks the page you're on.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-all">
+      <h2 id="h-all">Check every shop's checkout</h2>
+      <p class="muted">Fake shops are the ones you've never heard of, so this is the part that protects you most. Chrome will ask to let Till Morning "read and change all your data on all websites". It needs that to read a shop it doesn't know. What it actually does:</p>
+      <ul class="plain">
+        <li>Looks at pages on this computer to spot a checkout. It only checks a shop at checkout, or when you press "Is this legit?".</li>
+        <li>Never sends the page, your basket or your browsing anywhere.</li>
+        <li>Looks up the shop's web address with the domain registry, to see how old the site is. That's all it sends.</li>
+      </ul>
+      <button class="btn primary inline" id="allow">Allow checking every shop</button>
+      <p class="status" id="allstatus" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="h-you">
+      <h2 id="h-you">Set it up your way <span class="muted small">(you can skip this)</span></h2>
+      <form class="form" id="setup">
+        <label>Your pay, £ an hour<input type="number" name="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
+        <label>Monthly budget, £<input type="number" name="monthly" min="0" step="1" inputmode="decimal" placeholder="none"></label>
+        <label>Limit per order, £<input type="number" name="perOrder" min="0" step="1" inputmode="decimal" placeholder="none"></label>
+        <label>Month starts on day<input type="number" name="payday" min="1" max="28" step="1"></label>
+      </form>
+      <label class="toggle"><span>Night lock, 23:00 to 07:00<br><span class="muted small">Browse all night; checkout waits till morning, with a slow "It's urgent".</span></span><input type="checkbox" id="night"></label>
+      <p class="muted small" id="saved" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="h-pin">
+      <h2 id="h-pin">Pin it</h2>
+      <p class="muted">Click the puzzle piece next to Chrome's address bar and pin Till Morning, so "Is this legit?" is one click away.</p>
+    </section>
+
+    <p class="fine">Till Morning can miss scams, and a warning isn't proof. <a href="privacy.html">What Till Morning reads, keeps and sends</a></p>
+  </main>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/rules.js"></script>
+  <script src="../shared/store.js"></script>
+  <script src="../shared/ledger.js"></script>
+  <script src="../shared/plan.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>
