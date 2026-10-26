@@ -16,6 +16,6 @@
     //   },
     payments: null,
     // Shown on the privacy page and the store listing. Empty until there's a real address.
-    supportEmail: '',
+    supportEmail: 'hello@tillmorning.co.uk',
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

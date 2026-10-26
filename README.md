@@ -97,8 +97,8 @@ can't be reached, the last answer stands, and a paid plan stays on for two days 
 The random ID is made on install and isn't linked to a name or email; RevenueCat gets the email on
 its own page.
 
-Before the store listing: payments on, the privacy page hosted at a public address, and a support
-email in `config.js`.
+Before the store listing: payments on, and the privacy page hosted at a public address (it can be
+hosted as is). The support email is hello@tillmorning.co.uk (`config.js`).
 
 ## Live check on real shops (25 Oct 2026)
 
