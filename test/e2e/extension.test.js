@@ -28,6 +28,8 @@ test.before(async () => {
     channel: 'chromium',
     headless: true,
     viewport: { width: 1280, height: 800 },
+    // Screenshots without the card's slide-in, so none is caught half drawn.
+    ...(SHOTS ? { reducedMotion: 'reduce' } : {}),
     args: [
       `--disable-extensions-except=${EXT}`,
       `--load-extension=${EXT}`,
