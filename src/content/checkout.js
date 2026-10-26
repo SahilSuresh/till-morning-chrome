@@ -89,6 +89,7 @@
     .ghost:hover { color: #C9D3FF; text-decoration: underline; }
     .ghost[disabled] { color: #8A8EC6; cursor: default; text-decoration: none; }
     .fine { margin: 8px 0 0; font-size: 12px; color: #8A8EC6; text-align: center; }
+    .fine.left { text-align: left; margin-top: 7px; }
     .reasons { margin: 6px 0 0; padding: 0; list-style: none; }
     .reasons li { display: flex; gap: 10px; margin-top: 8px; font-size: 14.5px; color: #F3F2FF; background: rgba(255,90,78,.08); border-radius: 12px; padding: 7px 10px; }
     .reasons .xx { flex: none; width: 20px; height: 20px; border-radius: 99px; background: #FF5A4E; color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 900; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
@@ -262,9 +263,9 @@
   const updateSign = (state) => { if (sign) showSign(state, sign.onOpen); };
   const SIGNS = {
     busy: { tone: 'busy', text: 'Checking this shop…' },
-    known: { tone: 'ok', text: 'Known shop' },
-    none: { tone: 'ok', text: 'No risk signals found' },
-    look: { tone: 'look', text: 'Worth a closer look' },
+    known: { tone: 'ok', text: 'Official site' },
+    none: { tone: 'ok', text: 'Passed all 6 checks' },
+    look: { tone: 'look', text: 'Warning signs' },
     high: { tone: 'high', text: 'High risk' },
     trusted: { tone: 'ok', text: 'You trust this shop' },
     unreadable: { tone: 'off', text: "Couldn't read this shop" },
@@ -337,19 +338,24 @@
 
   // What the check found, as a panel for the card and as a sign for the corner.
   const checkRow = (r) => panel(r.level === 'look' ? 'look' : r.level === 'trusted' || r.level === 'unreadable' ? r.level : 'none', r);
-  const signFor = (r) => SIGNS[r && r.ok ? r.level : 'unreadable'] || SIGNS.none;
+  const signFor = (r) => {
+    if (!(r && r.ok)) return SIGNS.unreadable;
+    if (r.level === 'trusted' || r.level === 'unreadable') return SIGNS[r.level];
+    const kind = r.level === 'high' || r.level === 'look' ? r.level : 'none';
+    return { tone: kind === 'none' ? 'ok' : kind, text: TM.checks ? TM.checks.verdict(kind, r).sign : SIGNS[kind].text };
+  };
 
   function scamCard(r) {
     const n = r.count || r.reasons.length;
     return `
-      <h2>Hold on. This shop shows ${n} risk signal${n === 1 ? '' : 's'}.</h2>
+      <h2>Hold on. This shop shows ${n} warning sign${n === 1 ? '' : 's'}.</h2>
       ${panel('high', r)}
       <ul class="reasons">${r.reasons.map((x) => `<li><span class="xx">✕</span><span>${esc(x)}</span></li>`).join('')}</ul>
       ${n > r.reasons.length ? `<button class="link" data-act="howto">and ${n - r.reasons.length} more</button>` : ''}
       <button class="main danger" data-act="leave">Leave this shop</button>
       <button class="second" data-act="howto">Show me how to check</button>
       <button class="ghost" data-act="trust">I trust this shop, carry on</button>
-      <p class="fine">Risk signals, not proof. Checked on this computer.</p>`;
+      <p class="fine">Warning signs, not proof. Checked on this computer.</p>`;
   }
 
   const scamActions = (r, c, afterTrust) => ({
@@ -383,6 +389,10 @@
     const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
     const later = offers.length ? `<div class="note">If you ${esc(how)}, the whole ${money(total)} still counts as spent now.</div>` : '';
     const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
+    // Why the wait is that long, in words: a basket that would come back at night waits till 08:00.
+    const nightMoved = (w.why || []).some((c) => /at night/.test(c));
+    const whyNight = nightMoved ? '<p class="fine left">Nothing comes back between 22:00 and 08:00, so you decide with a fresh head.</p>' : '';
+    const parkLabel = `Park it till ${esc(String(w.ready || 'morning').replace(' today', ''))}`;
     const calmYou = voiceRow(n && n.note);
 
     // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
@@ -426,10 +436,10 @@
           ${bar}
         </div>
         <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
-        <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}</div>
+        <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}${whyNight}</div>
         ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
         ${later}${calmYou}
-        <button class="main" data-act="park">Park it till morning</button>
+        <button class="main" data-act="park">${parkLabel}</button>
         <button class="second" data-act="back">Back to my basket</button>
         <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button>
         <p class="fine">Logged as "at checkout". It only counts once the order goes through.</p>`;
@@ -437,13 +447,13 @@
       const left = m && m.budget.monthly > 0 ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
       const ruleBox = w.waits
         ? `<div class="rule"><div class="row"><span class="lab">It waits</span><span class="big">${esc(w.waits)}</span></div>
-             <div class="when">Ready ${esc(w.ready)}</div>${chips}</div>`
+             <div class="when">Ready ${esc(w.ready)}</div>${chips}${w.night ? '' : whyNight}</div>`
         : '';
       const buttons = w.night
-        ? `<button class="main" data-act="park">Park it till morning</button>
+        ? `<button class="main" data-act="park">${parkLabel}</button>
            <button class="second" data-act="shut">Close the shop</button>
            <button class="ghost" data-act="urgent">It's urgent</button>`
-        : `<button class="main" data-act="park">Park the basket till morning</button>
+        : `<button class="main" data-act="park">${parkLabel}</button>
            <button class="second" data-act="remind">Remind me in 1 hour</button>
            <button class="ghost" data-act="planned">I planned this, carry on</button>`;
       html = `

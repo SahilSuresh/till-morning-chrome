@@ -2,9 +2,9 @@ main { max-width: 600px; margin: 0 auto; padding: 36px 16px 64px; display: flex;
 h1 { font-size: 30px; }
 h2 { font-size: 18px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.tabs { display: flex; background: var(--surface); border: 1.5px solid var(--edge); border-radius: 99px; padding: 3px; }
-.tabs button { background: none; color: var(--t2); padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: 13.5px; }
-.tabs button[aria-selected="true"] { background: var(--blue); color: #fff; }
+.seg { display: flex; background: var(--surface); border: 1.5px solid var(--edge); border-radius: 99px; padding: 3px; }
+.seg button { background: none; color: var(--t2); padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: 13.5px; }
+.seg button[aria-selected="true"] { background: var(--blue); color: #fff; }
 .total b { font: 600 34px var(--display); }
 .total .bar { margin: 10px 0 8px; }
 .split { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -43,12 +43,13 @@ details summary { cursor: pointer; font-weight: 700; color: var(--blue-l); }
 .btn.inline { display: inline-block; width: auto; padding: 10px 22px; }
 
 /* ---- The fun layer, from the iPhone app ---- */
-.tabs { padding: 4px; box-shadow: 0 3px 0 #0A0C26; }
-.tabs button { padding: 7px 16px; transition: background .2s, color .2s; }
-.tabs button[aria-selected="true"] { background: linear-gradient(180deg, var(--blue-top), var(--blue)); box-shadow: 0 3px 0 var(--blue-edge); }
+.seg { padding: 4px; box-shadow: 0 3px 0 #0A0C26; }
+.seg button { padding: 7px 16px; transition: background .2s, color .2s; }
+.seg button[aria-selected="true"] { background: linear-gradient(180deg, var(--blue-top), var(--blue)); box-shadow: 0 3px 0 var(--blue-edge); }
 .total { padding-right: 112px; }
 .total b { font: 700 42px/1.05 var(--display); letter-spacing: -.02em; }
-.total-art { position: absolute; right: 12px; top: -20px; }
+.total-art { position: absolute; right: 12px; top: -8px; }
+.top { position: relative; z-index: 2; }
 .total-art::before { background: radial-gradient(closest-side, rgba(255,255,255,.35), transparent); }
 @media (max-width: 420px) { .total { padding-right: 18px; padding-top: 64px; } }
 /* Where it went: a coloured round icon per kind of shop, and a bar for its share. */

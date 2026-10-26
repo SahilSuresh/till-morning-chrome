@@ -47,23 +47,25 @@
     .idea[aria-checked="true"] { background: #6A3DE8; border-color: #9B5CF6; color: #fff; }
     .idea[aria-checked="true"]::before { color: #FFE7A3; }
     #save { width: 100%; }
+    .step { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 800 11.5px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--t3); }
+    .step span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--display); letter-spacing: 0; color: #fff;
+      background: linear-gradient(180deg, #A066FF, var(--violet)); box-shadow: 0 2px 0 var(--violet-deep); }
+    .rec .step { justify-self: start; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .say { margin: 0 0 14px; max-width: 440px; font: 600 19px/1.3 var(--display); color: #FFE7A3; }
+    .say small { display: block; margin-bottom: 4px; font: 800 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--t3); }
+    .own { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--t2); }
+    .own input { width: 100%; font-size: 15px; }
+    .own input:not(:placeholder-shown) { border-color: #9B5CF6; }
     .center { text-align: center; }
     .link { background: none; border: 0; padding: 0; color: var(--blue-l); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
     @media (prefers-reduced-motion: reduce) { .recbtn.on .halo { animation: none; } }
   </style>
 </head>
 <body>
+  <nav class="topbar" data-page="note"></nav>
+  <script src="../shared/nav.js"></script>
   <main>
-    <nav class="topbar" aria-label="Till Morning">
-      <a class="brand" href="welcome.html"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</a>
-      <div class="tabs">
-        <a href="welcome.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>Home</span></a>
-        <a href="waiting.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5v2.8c0 2 4 3.6 4 5.7 0-2.1 4-3.7 4-5.7V3.5M8 20.5v-2.8c0-2 4-3.6 4-5.7 0 2.1 4 3.7 4 5.7v2.8"/></svg><span>Waiting</span></a>
-        <a href="report.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect x="5.5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="15.5" y="13.5" width="3" height="4.5" rx="1"/></svg><span>Spending</span></a>
-        <a href="note.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg><span>Your note</span></a>
-        <a href="plan.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.6-5 2.6 1-5.6-4.1-3.9 5.6-.8z"/></svg><span>Plan</span></a>
-      </div>
-    </nav>
     <header class="hero">
       <span class="sticker"><img src="../shared/art/bubble.webp" alt="" width="104" height="104"></span>
       <div>
@@ -71,7 +73,19 @@
         <p class="lead">Record a few words while you feel calm. Till Morning puts them on the checkout card, so you can hear them when the sale noise is loudest.</p>
       </div>
     </header>
-    <section class="card rec" aria-label="Record your note">
+    <section class="card" aria-labelledby="ideas-h">
+      <p class="step"><span>1</span> Pick your words</p>
+      <h2 id="ideas-h">Make your resolve strong</h2>
+      <p class="muted small">Words that sound like you on a good day. They show on the checkout card, and you'll hear yourself say them.</p>
+      <div class="ideas" id="ideas" role="radiogroup" aria-labelledby="ideas-h"></div>
+      <label class="own" for="own">Or write your own
+        <input type="text" id="own" maxlength="80" autocomplete="off" placeholder="e.g. The holiday fund comes first.">
+      </label>
+    </section>
+    <section class="card rec" aria-labelledby="rec-h">
+      <p class="step"><span>2</span> Say them out loud</p>
+      <h2 class="sr" id="rec-h">Record your note</h2>
+      <p class="say" id="say" hidden></p>
       <button class="recbtn" id="rec" aria-label="Record">
         <span class="halo" aria-hidden="true"></span>
         <svg class="ring" viewBox="0 0 140 140" aria-hidden="true"><circle class="track" cx="70" cy="70" r="64"/><circle class="used" id="used" cx="70" cy="70" r="64"/></svg>
@@ -84,11 +98,6 @@
         <button class="pp" id="play" aria-label="Play your note"><svg class="go" viewBox="0 0 16 16"><path d="M4 2.6v10.8c0 .8.9 1.3 1.6.8l8-5.4c.6-.4.6-1.2 0-1.6l-8-5.4C4.9 1.3 4 1.8 4 2.6z"/></svg><svg class="pause" viewBox="0 0 16 16"><rect x="3" y="2" width="3.6" height="12" rx="1.2"/><rect x="9.4" y="2" width="3.6" height="12" rx="1.2"/></svg></button>
         <div class="pmain"><div class="wave" id="wave" aria-hidden="true"></div><div class="prow"><span id="ptext">Your note</span><b id="psecs">0:00</b></div></div>
       </div>
-    </section>
-    <section class="card">
-      <h2 class="label" id="ideas-h">Not sure what to say? Try one of these</h2>
-      <div class="ideas" id="ideas" role="radiogroup" aria-labelledby="ideas-h"></div>
-      <p class="muted small">The words you pick show on the card under the play button. Your voice says them.</p>
     </section>
     <button class="btn violet" id="save" disabled>Save my note</button>
     <p class="status center" id="saved" role="status"></p>

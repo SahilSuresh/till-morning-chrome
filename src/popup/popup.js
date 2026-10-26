@@ -96,7 +96,7 @@ function verdictHtml(r) {
   if (r.level === 'high') {
     const n = r.count || (r.reasons || []).length;
     const more = n > (r.reasons || []).length ? `<p>and ${n - r.reasons.length} more.</p>` : '';
-    return `${checks.panel('high', r)}<p>${escHtml(r.domain)} shows ${n} risk signal${n === 1 ? '' : 's'}.</p><ul class="why">${list}</ul>${more}<p>Risk signals, not proof.</p>${how}`;
+    return `${checks.panel('high', r)}<p>${escHtml(r.domain)} shows ${n} warning sign${n === 1 ? '' : 's'}.</p><ul class="why">${list}</ul>${more}<p>Warning signs, not proof.</p>${how}`;
   }
   if (r.level === 'look') return checks.panel('look', r);
   if (r.level === 'unreadable') return `${checks.panel('unreadable', r)}<p>Try again once the shop's page is showing.</p>`;

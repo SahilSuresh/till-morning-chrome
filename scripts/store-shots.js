@@ -190,7 +190,7 @@ async function main() {
   const free = '<span class="chip free">Free for everyone</span>';
   const paid = '<span class="chip paid">With a plan · free for a week</span>';
   const shots = [
-    scam && ['1-scam-check.png', { title: 'Spots scam shops before you pay', sub: 'It checks the shop on your computer and tells you why, in plain words. Risk signals, not proof.', chip: free, card: scam, url: 'nike-outlet-uk.shop/checkout', mood: 'alarm' }],
+    scam && ['1-scam-check.png', { title: 'Spots scam shops before you pay', sub: 'It checks the shop on your computer and tells you why, in plain words. Warning signs, not proof.', chip: free, card: scam, url: 'nike-outlet-uk.shop/checkout', mood: 'alarm' }],
     ['2-take-one-out.png', { title: 'Over budget? It says by how much', sub: 'On the big UK shops it also finds the one thing to take out to fit, and shows you where it is.', chip: paid, card: path.join(OUT, 'card-fit.png'), url: 'asos.com/checkout', mood: 'hmm' }],
     ['3-night-lock.png', { title: 'Late-night basket? Sleep on it', sub: 'Browse all night. Checkout opens at 07:00, and your basket waits till morning.', chip: paid, card: path.join(OUT, 'card-night.png'), url: 'asos.com/checkout', mood: 'sleepy' }],
     ['4-counted-orders.png', { title: 'Klarna counted in full', sub: 'Real orders are counted on the thank-you page, with pay-later as the whole price and what’s still to pay.', chip: paid, card: path.join(OUT, 'card-counted.png'), url: 'asos.com/checkout/confirmation', mood: 'happy' }],

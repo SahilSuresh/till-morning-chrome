@@ -31,14 +31,25 @@ test('site age reads like a person would say it', () => {
   assert.equal(checks.age(null, now), '');
 });
 
-test('the panel says what the check found, in the agreed words, and never "safe"', () => {
-  assert.match(text(checks.panel('busy')), /Shop check Checking this shop… Address .* Payment/);
-  assert.match(text(checks.panel('none', { signals: [], registered: '1998-03-01T00:00:00Z' })), /✓ No risk signals found on this shop\. .* That isn't a guarantee\. Site age: \d+ years\./);
-  assert.match(text(checks.panel('look', { signals: [{ id: 'young_site' }], reasons: ['Website registered 8 months ago'] })), /\? Worth a closer look .* Website registered 8 months ago .* How to check it yourself/);
-  assert.match(text(checks.panel('high', { signals: [{ id: 'lookalike' }] })), /High risk/);
-  assert.match(text(checks.panel('known', { domain: 'amazon.co.uk' })), /Known shop ✓ The real amazon\.co\.uk nothing found ✓ On the 30-shop list/);
+test('the panel says plainly what the check found, and never "safe"', () => {
+  assert.match(text(checks.panel('busy')), /Shop check Checking this shop… Six things, on this computer Address .* Payment/);
+  assert.match(text(checks.panel('none', { signals: [], registered: '1998-03-01T00:00:00Z' })),
+    /Shop check Passed all 6 checks No scam signs found 6\/6 .* Checks look for warning signs\. They can’t promise a shop is honest\. Site age: \d+ years\./);
+  // The registry didn't answer: the site's age wasn't checked, so it passed 5 of 5.
+  assert.match(text(checks.panel('none', { signals: [], lookupFailed: true })), /Passed all 5 checks No scam signs found 5\/5 .* age wasn.*t checked/);
+  assert.match(text(checks.panel('look', { signals: [{ id: 'young_site' }], reasons: ['Website registered 8 months ago'] })),
+    /1 warning sign Worth a closer look before you pay 5\/6 .* Website registered 8 months ago Nothing else found\. .* How to check it yourself/);
+  assert.match(text(checks.panel('high', { signals: ['lookalike', 'new_site', 'free_email'], count: 3 })), /High risk 3 warning signs 3\/6/);
+  assert.match(text(checks.panel('known', { domain: 'amazon.co.uk' })), /Official site The real amazon\.co\.uk This is the real amazon\.co\.uk, one of the 30 big UK shops/);
   const all = ['busy', 'none', 'look', 'high', 'known', 'trusted', 'unreadable'].map((k) => checks.panel(k, { domain: 'x.com', signals: [], reasons: [] })).join(' ');
   assert.doesNotMatch(all + checks.css(), /\bsafe\b/i);
+});
+
+test('the corner sign says the same thing, short', () => {
+  assert.equal(checks.verdict('known', { domain: 'asos.com' }).sign, 'Official site');
+  assert.equal(checks.verdict('none', { signals: [] }).sign, 'Passed all 6 checks');
+  assert.equal(checks.verdict('look', { signals: ['young_site', 'free_email'], reasons: ['a', 'b'] }).sign, '2 warning signs');
+  assert.equal(checks.verdict('high', { signals: ['lookalike'], count: 9 }).sign, 'High risk');
 });
 
 test('names from a shop are escaped', () => {

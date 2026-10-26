@@ -34,7 +34,7 @@ test('wait answers the card: how long, when, why, and work time', async () => {
   const w = await chrome.send({ type: 'wait', price: 86.5 });
   assert.equal(w.waits, '10 h 50 min');
   assert.equal(w.ready, '08:00 tomorrow');
-  assert.deepEqual([...w.why], ['£87: 9 h', 'Ready at night? 08:00']);
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 08:00']);
   assert.equal(w.work, '7 h 13 min');
   assert.equal(w.night, false);
 });
@@ -102,6 +102,19 @@ test('waiting room buttons work through messages too', async () => {
   const r = await chrome.send({ type: 'park', ...basket });
   assert.deepEqual({ ...(await chrome.send({ type: 'letGo', id: r.id })) }, { ok: true });
   assert.equal(chrome._data.parked[0].status, 'let-go');
+});
+
+test('a basket let go before it was ready stays let go, with no notification later', async () => {
+  const { chrome, context } = startWorker(at(25, 21, 20));
+  const r = await chrome.send({ type: 'park', price: 15.97, items: 1, host: 'amazon.co.uk', url: 'https://www.amazon.co.uk/checkout' });
+  const p = chrome._data.parked[0];
+  assert.deepEqual([...p.why], ['£20 or less: 1 h', 'Would end at night, so 08:00'], 'the reason is kept with the basket');
+  assert.ok(chrome._alarms.has(`park:${r.id}`));
+  await chrome.send({ type: 'letGo', id: r.id });
+  assert.equal(chrome._alarms.has(`park:${r.id}`), false, 'the alarm is cleared');
+  await context.ready(r.id); // an alarm that fired anyway
+  assert.equal(chrome._data.parked[0].status, 'let-go');
+  assert.equal(chrome._notes.size, 0);
 });
 
 test('after a restart, missing alarms come back and overdue baskets are ready', async () => {

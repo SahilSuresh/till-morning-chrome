@@ -77,7 +77,7 @@ img.dot { object-fit: cover; }
 .ticket .stub button[data-act="open"] { background: #fff; color: var(--violet-deep); }
 
 /* Stickers: the app's mascot art with a white die-cut edge, a glow, a slow float and a pop-in. */
-.sticker { position: relative; flex: none; display: grid; place-items: center; }
+.sticker { position: relative; flex: none; display: grid; place-items: center; pointer-events: none; } /* art only: never in the way of a click */
 .sticker::before { content: ""; position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(closest-side, rgba(92,112,255,.5), rgba(139,92,246,.2) 58%, transparent); z-index: 0; }
 .sticker img, .sticker svg { position: relative; z-index: 1; display: block; animation: pop .55s var(--spring) both, float 4.2s ease-in-out .6s infinite; }
 .sticker img { filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 10px 8px rgba(2,3,18,.5)); }
@@ -137,19 +137,31 @@ ol.steps > li:nth-child(3)::before { background: linear-gradient(180deg, #7DF0C6
 ol.steps > li:nth-child(4)::before { background: linear-gradient(180deg, #FFD978, var(--amber)); color: var(--ink); box-shadow: 0 3px 0 var(--amber-edge); }
 ol.steps > li:nth-child(5)::before { background: linear-gradient(180deg, #FFAB98, var(--coral)); color: var(--ink); box-shadow: 0 3px 0 #C65B45; }
 
-/* The tab bar at the top of every page, like the app's: every page is one click away. */
-.topbar { display: grid; gap: 12px; }
-.topbar .brand { text-decoration: none; justify-self: start; }
-.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 5px; border-radius: 99px; background: rgba(20,23,63,.9);
-  border: 1.5px solid var(--edge); box-shadow: 0 4px 0 #0A0C26, 0 14px 30px -18px rgba(0,0,0,.8); }
-.tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 8px 6px; border-radius: 99px; color: var(--t2);
-  font: 600 14px var(--display); text-decoration: none; white-space: nowrap; transition: background .15s, color .15s, transform .18s var(--spring); }
-.tabs a span { overflow: hidden; text-overflow: ellipsis; }
-.tabs a:hover { color: var(--t1); background: rgba(255,255,255,.07); }
-.tabs a:active { transform: scale(.96); }
-.tabs a[aria-current="page"] { background: linear-gradient(180deg, var(--blue-top), var(--blue)); color: #fff; box-shadow: 0 3px 0 var(--blue-edge); }
-.tabs svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 560px) {
-  .tabs { border-radius: 22px; }
-  .tabs a { flex-direction: column; gap: 2px; font-size: 11.5px; padding: 7px 2px; border-radius: 16px; }
+/* Navigation on every page (drawn by nav.js): a bar across the top that stays put as you scroll,
+   with the five tabs. On a narrow window the tabs move to the bottom, like the app's tab bar. */
+.topbar { position: sticky; top: 0; z-index: 50; background: rgba(13,15,46,.8); border-bottom: 1px solid rgba(40,44,104,.85);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); }
+.topbar-in { max-width: 940px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.topbar .brand { text-decoration: none; flex: none; font-size: 16px; }
+.navtabs { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(22,25,66,.92); border: 1.5px solid var(--edge); box-shadow: 0 3px 0 #0A0C26; }
+.navtabs a { position: relative; display: flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 99px; color: var(--t2); font: 600 14.5px var(--display);
+  text-decoration: none; white-space: nowrap; transition: background .15s, color .15s, transform .18s var(--spring); }
+.navtabs a:hover { color: var(--t1); background: rgba(255,255,255,.08); }
+.navtabs a:active { transform: scale(.95); }
+.navtabs a[aria-current="page"] { background: linear-gradient(180deg, var(--blue-top), var(--blue)); color: #fff; box-shadow: 0 3px 0 var(--blue-edge); }
+.navtabs .ic { position: relative; display: grid; place-items: center; }
+.navtabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.navtabs .badge { min-width: 20px; height: 20px; padding: 0 6px; margin-left: -1px; border-radius: 99px; background: var(--lilac); color: var(--ink);
+  font: 800 11.5px/20px var(--body); text-align: center; animation: pop .45s var(--spring) both; }
+.navtabs .badge.ready { background: var(--mint); }
+@media (max-width: 780px) {
+  .topbar { position: static; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .topbar-in { padding: 18px 16px 0; }
+  .navtabs { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 50; justify-content: space-around; border-radius: 24px; padding: 6px; background: rgba(20,23,63,.95);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 4px 0 #0A0C26, 0 18px 40px -10px rgba(0,0,0,.85); }
+  .navtabs a { flex: 1; min-width: 0; flex-direction: column; gap: 3px; padding: 7px 2px 6px; border-radius: 18px; font-size: 11.5px; }
+  .navtabs .tx { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .navtabs .badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; box-shadow: 0 0 0 2px #14173F; }
+  body { padding-bottom: 84px; }
 }
+

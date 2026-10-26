@@ -115,7 +115,7 @@ async function park({ price, items, host, url, what }) {
   const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
   const entry = await store.addParked({
     id: newId(), kind: 'park', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
-    parkedAt: now.getTime(), readyAt: w.ready.getTime(), status: 'waiting',
+    parkedAt: now.getTime(), readyAt: w.ready.getTime(), status: 'waiting', why: w.why,
   });
   await chrome.alarms.create(`park:${entry.id}`, { when: entry.readyAt });
   return { ok: true, id: entry.id, ready: rules.readyLabel(w.ready, now) };
@@ -421,6 +421,9 @@ async function deleteData() {
 // ---- Ready: bring the basket back ---------------------------------------------------------------
 
 async function ready(id) {
+  // A basket let go early stays let go: its alarm is cleared, and an old one changes nothing.
+  const was = (await store.parked()).find((p) => p.id === id);
+  if (!was || was.status !== 'waiting') return;
   const entry = await store.updateParked(id, { status: 'ready' });
   if (!entry) return;
   const price = typeof entry.total === 'number' ? ` (${rules.money(entry.total)})` : '';
@@ -450,6 +453,9 @@ async function openBasket(id) {
 }
 async function letGo(id) {
   await store.updateParked(id, { status: 'let-go', decidedAt: Date.now() });
+  // Let go before it was ready (from the waiting room): no notification later.
+  await Promise.all([chrome.alarms.clear(`park:${id}`), chrome.alarms.clear(`remind:${id}`)]);
+  await chrome.notifications.clear(`tm:${id}`);
 }
 
 chrome.notifications.onButtonClicked.addListener((nid, button) => {

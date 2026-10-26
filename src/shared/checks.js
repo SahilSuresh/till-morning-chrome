@@ -62,38 +62,62 @@
   const grid = (items, flagClass = 'flag') =>
     `<ul class="scan-grid">${items.map((c, i) => `<li class="${c.state === 'flag' ? flagClass : c.state}" style="--i:${i}"><span class="m" aria-hidden="true">${MARK[c.state]}</span>${esc(c.label)}<span class="sr"> ${{ ok: 'nothing found', flag: 'a risk signal', skip: 'not checked', busy: 'checking' }[c.state]}</span></li>`).join('')}</ul>`;
 
-  // The panel for each moment. `what` is the shop's domain.
+  // The headline for a shop that passes. It says what was done, not that the shop is safe: a check
+  // looks for warning signs and can't promise a shop is honest (see the terms page).
+  const PASS = (n) => `Passed all ${n} checks`;
+  const signs = (n) => `${n} warning sign${n === 1 ? '' : 's'}`;
+
+  // What the check found, in words: the headline, a line under it, a score, and the corner sign's
+  // text. Kinds: known (one of the 30 big shops), none (nothing found), look, high.
+  function verdict(kind, r = {}) {
+    if (kind === 'known') return { tone: 'ok', status: 'Official site', sub: `The real ${r.domain || 'shop'}`, sign: 'Official site' };
+    const items = summarize(r);
+    const checked = items.filter((c) => c.state !== 'skip').length;
+    const passed = items.filter((c) => c.state === 'ok').length;
+    const n = r.count || (r.reasons || []).length || items.filter((c) => c.state === 'flag').length || 1;
+    const score = `${passed}/${checked}`;
+    if (kind === 'high') return { tone: 'high', status: 'High risk', sub: signs(n), score, sign: 'High risk' };
+    if (kind === 'look') return { tone: 'look', status: signs(n), sub: 'Worth a closer look before you pay', score, sign: signs(n) };
+    return { tone: 'ok', status: PASS(checked), sub: 'No scam signs found', score, sign: PASS(checked) };
+  }
+
+  // The panel for each moment. `r.domain` is the shop's address.
   function panel(kind, r = {}) {
-    const head = (tone, title, status) => `<div class="scan-head">${shield(tone)}<div><span class="scan-k">${esc(title)}</span><b class="scan-status">${status}</b></div></div>`;
+    const head = (tone, status, sub = '', score = '') => `<div class="scan-head">${shield(tone, 44)}<div class="scan-t"><span class="scan-k">Shop check</span><b class="scan-status">${esc(status)}</b>${sub ? `<span class="scan-sub">${esc(sub)}</span>` : ''}</div>${score ? `<span class="scan-score"${score.includes('/') ? ` aria-label="${esc(score.replace('/', ' of '))} checks passed"` : ' aria-hidden="true"'}>${esc(score)}</span>` : ''}</div>`;
     if (kind === 'busy') {
-      return `<div class="scan busy" data-check>${head('busy', 'Shop check', 'Checking this shop…')}${grid(CHECKS.map((c) => ({ ...c, state: 'busy' })))}</div>`;
+      return `<div class="scan busy" data-check>${head('busy', 'Checking this shop…', 'Six things, on this computer')}${grid(CHECKS.map((c) => ({ ...c, state: 'busy' })))}</div>`;
     }
     if (kind === 'known') {
       // Nothing to check: the content script only runs here because the address is on the list.
-      return `<div class="scan known" data-check>${head('ok', 'Shop check', 'Known shop')}
-        ${grid([{ label: `The real ${r.domain}`, state: 'ok' }, { label: 'On the 30-shop list', state: 'ok' }])}</div>`;
+      const v = verdict('known', r);
+      return `<div class="scan known" data-check>${head('ok', v.status, v.sub)}
+        <p class="scan-note">This is the real ${esc(r.domain)}, one of the 30 big UK shops Till Morning knows. Not a lookalike address.</p></div>`;
     }
     if (kind === 'trusted') {
-      return `<div class="scan known" data-check>${head('ok', 'Shop check', 'You trust this shop')}<p class="scan-note">You told Till Morning you trust ${esc(r.domain)}, so it doesn't warn you about it.</p></div>`;
+      return `<div class="scan known" data-check>${head('ok', 'You trust this shop')}<p class="scan-note">You told Till Morning you trust ${esc(r.domain)}, so it doesn't warn you about it.</p></div>`;
     }
     if (kind === 'unreadable') {
-      return `<div class="scan off" data-check>${head('off', 'Shop check', "Couldn't read this shop yet")}<p class="scan-note">The page is showing a security check, or hasn't loaded.</p></div>`;
+      return `<div class="scan off" data-check>${head('off', "Couldn't read this shop yet")}<p class="scan-note">The page is showing a security check, or hasn't loaded.</p></div>`;
     }
     const items = summarize(r);
     const old = age(r.registered);
     const ageNote = r.lookupFailed ? " The registry didn't answer, so the site's age wasn't checked." : old ? ` Site age: ${old}.` : '';
+    const limits = 'Checks look for warning signs. They can’t promise a shop is honest.';
     if (kind === 'high') {
-      return `<div class="scan high" data-check>${head('high', 'Shop check', 'High risk')}${grid(items, 'bad')}</div>`;
+      const v = verdict('high', r);
+      return `<div class="scan high" data-check>${head('high', v.status, v.sub, v.score)}${grid(items, 'bad')}</div>`;
     }
     if (kind === 'look') {
+      const v = verdict('look', r);
       const list = (r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join('');
-      return `<div class="scan look" data-check>${head('look', 'Shop check', '? Worth a closer look')}${grid(items)}
+      return `<div class="scan look" data-check>${head('look', v.status, v.sub, v.score)}${grid(items)}
         <ul class="scan-why">${list}</ul>
-        <p class="scan-note">No other risk signals found. That isn't a guarantee.${esc(ageNote)}</p>
+        <p class="scan-note">Nothing else found. ${esc(limits)}${esc(ageNote)}</p>
         <button class="link" data-act="howto">How to check it yourself</button></div>`;
     }
-    return `<div class="scan ok" data-check>${head('ok', 'Shop check', '✓ No risk signals found on this shop.')}${grid(items)}
-      <p class="scan-note">That isn't a guarantee.${esc(ageNote)}</p></div>`;
+    const v = verdict('none', r);
+    return `<div class="scan ok" data-check>${head('ok', v.status, v.sub, v.score)}${grid(items)}
+      <p class="scan-note">${esc(limits)}${esc(ageNote)}</p></div>`;
   }
 
   // The panel's look, shared by the card's shadow root and the pop-up. `D` is the display font.
@@ -103,10 +127,16 @@
     .scan.look { background: linear-gradient(180deg, rgba(255,201,77,.14), rgba(255,201,77,.05)); border-color: rgba(255,201,77,.42); }
     .scan.high { background: rgba(255,90,78,.10); border-color: rgba(255,143,120,.45); }
     .scan.busy { border-color: rgba(147,165,255,.45); }
-    .scan-head { display: flex; align-items: center; gap: 10px; }
-    .scan-head > div { display: grid; line-height: 1.2; }
+    .scan-head { display: flex; align-items: center; gap: 11px; }
+    .scan-t { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
     .scan-k { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8A8EC6; }
-    .scan-status { font: 600 16.5px/1.2 ${D}; color: #F3F2FF; }
+    .scan-status { font: 700 19px/1.15 ${D}; color: #F3F2FF; }
+    .scan-sub { font-size: 13px; font-weight: 700; color: #C9CCF2; }
+    .scan-score { flex: none; min-width: 46px; height: 34px; padding: 0 10px; border-radius: 99px; display: grid; place-items: center; font: 700 17px ${D};
+      background: rgba(255,255,255,.08); color: #F3F2FF; animation: tmpop .55s cubic-bezier(.34,1.56,.64,1) .3s both; }
+    .scan.ok .scan-score, .scan.known .scan-score { background: #5EE9B5; color: #0E2A22; box-shadow: 0 3px 0 #23966B; }
+    .scan.look .scan-score { background: #FFC94D; color: #3A2600; box-shadow: 0 3px 0 #C9952A; }
+    .scan.high .scan-score { background: #FF5A4E; color: #fff; box-shadow: 0 3px 0 #B23A30; }
     .scan.ok .scan-status, .scan.known .scan-status { color: #7DF0C6; }
     .scan.look .scan-status { color: #FFD46E; }
     .scan.high .scan-status { color: #FFB3A8; }
@@ -140,5 +170,5 @@
     @media (prefers-reduced-motion: reduce) { .scan .shield, .scan-grid li, .scan-grid .busy .m { animation: none !important; } }
   `;
 
-  TM.checks = { CHECKS, summarize, age, shield, panel, css };
+  TM.checks = { CHECKS, summarize, age, shield, verdict, panel, css };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

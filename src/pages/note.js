@@ -2,9 +2,13 @@
 // kept on this computer only (chrome.storage.local). The checkout card shows it with a play button.
 const $ = (id) => document.getElementById(id);
 const MAX = 20;
+// Words to steady you at checkout. Short enough to say in one breath, firm, and never a telling-off.
 const IDEAS = [
-  'Remember what you’re saving for. Is this it?',
+  'Stay strong. You don’t need this tonight.',
   'You said you’d sleep on it. So sleep on it.',
+  'Remember what you’re saving for. Is this it?',
+  'You’ve said no before. You can say it again.',
+  'If you still want it tomorrow, it’ll still be there.',
   'Future you is the one who pays for this.',
 ];
 const RING = 2 * Math.PI * 64;
@@ -30,10 +34,24 @@ function renderIdeas() {
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(text === idea));
     b.textContent = idea;
-    b.addEventListener('click', () => { text = text === idea ? '' : idea; $('saved').textContent = ''; renderIdeas(); render(); });
+    b.addEventListener('click', () => {
+      text = text === idea ? '' : idea;
+      $('own').value = '';
+      $('saved').textContent = '';
+      renderIdeas();
+      render();
+    });
     return b;
   }));
 }
+
+// Your own words instead of one of the ideas.
+$('own').addEventListener('input', () => {
+  text = $('own').value.replace(/\s+/g, ' ').trim();
+  $('saved').textContent = '';
+  renderIdeas();
+  render();
+});
 
 const changed = () => !!draft && (!saved || !!draft.blob || text !== (saved.text || ''));
 function render() {
@@ -47,6 +65,8 @@ function render() {
     $('ptext').textContent = text ? `“${text}”` : 'Your note';
     $('psecs').textContent = `0:${String(draft.secs).padStart(2, '0')}`;
   }
+  $('say').hidden = !text;
+  $('say').innerHTML = text ? `<small>Say</small>“${text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])}”` : '';
   $('save').disabled = on || !changed();
   $('delete').hidden = !saved;
 }
@@ -152,6 +172,7 @@ $('delete').addEventListener('click', async () => {
   saved = null;
   draft = null;
   text = '';
+  $('own').value = '';
   $('saved').textContent = 'Deleted.';
   renderIdeas();
   render();
@@ -162,6 +183,7 @@ chrome.storage.local.get('note').then(({ note }) => {
     saved = note;
     draft = { data: note.data, mime: note.mime, secs: note.secs };
     text = note.text || '';
+    if (text && !IDEAS.includes(text)) $('own').value = text;
   }
   renderIdeas();
   render();

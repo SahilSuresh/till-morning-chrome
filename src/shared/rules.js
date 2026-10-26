@@ -1,6 +1,6 @@
 // The Till Morning wait rule, ported from TmRules in targets/SafariExtension/TmInbox.swift.
 // Keep the two in step: 1 hour for every £10 (1 hour up to £20), doubled in sale week,
-// never ready at night (22:00–08:00 moves to 08:00); "not sure" waits till 08:00.
+// never ready at night (22:00–08:00 moves to 08:00, with the chip "Would end at night, so 08:00"); "not sure" waits till 08:00.
 // Classic script: works in the service worker (importScripts), content scripts and pages.
 (function (root) {
   const TM = (root.TM = root.TM || {});
@@ -39,7 +39,7 @@
     const h = ready.getHours();
     if (h >= 22 || h < 8) {
       ready = next8am(ready);
-      why.push('Ready at night? 08:00');
+      why.push('Would end at night, so 08:00');
     }
     return { ready, why };
   }

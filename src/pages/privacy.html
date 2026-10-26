@@ -8,17 +8,9 @@
   <link rel="stylesheet" href="pages.css">
 </head>
 <body>
+  <nav class="topbar" data-page=""></nav>
+  <script src="../shared/nav.js"></script>
   <main>
-    <nav class="topbar" aria-label="Till Morning">
-      <a class="brand" href="welcome.html"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</a>
-      <div class="tabs">
-        <a href="welcome.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>Home</span></a>
-        <a href="waiting.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5v2.8c0 2 4 3.6 4 5.7 0-2.1 4-3.7 4-5.7V3.5M8 20.5v-2.8c0-2 4-3.6 4-5.7 0 2.1 4 3.7 4 5.7v2.8"/></svg><span>Waiting</span></a>
-        <a href="report.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect x="5.5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="15.5" y="13.5" width="3" height="4.5" rx="1"/></svg><span>Spending</span></a>
-        <a href="note.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg><span>Your note</span></a>
-        <a href="plan.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.6-5 2.6 1-5.6-4.1-3.9 5.6-.8z"/></svg><span>Plan</span></a>
-      </div>
-    </nav>
     <header class="hero">
       <span class="sticker"><img src="../shared/art/puzzle.webp" alt="" width="104" height="104"></span>
       <div>
@@ -45,7 +37,7 @@
       <h2 id="h-keeps">What it keeps, on this computer only</h2>
       <table class="data">
         <tr><th>Counted orders</th><td>Shop, total, number of items, date, pay-later provider and instalment dates. The order number is kept only as a short code that can't be turned back into the number.</td></tr>
-        <tr><th>Waiting room</th><td>Parked baskets: the shop, the checkout link, the total, the number of items and when it's ready.</td></tr>
+        <tr><th>Waiting room</th><td>Parked baskets: the shop, the checkout link, the total, the number of items, when it's ready and why it waits that long.</td></tr>
         <tr><th>Checkout totals</th><td>The last 50 totals read at checkout, for up to 7 days, so a thank-you page without a total can still be counted.</td></tr>
         <tr><th>Over-budget checks</th><td>Shop, total, how far over, and whether you parked it, went back, took one out or went ahead. In a no-buy month: shop, total, and whether you saved it for later or said it was essential.</td></tr>
         <tr><th>A note from calm you</th><td>If you record one: up to 20 seconds of your voice, and the words you picked to go with it. Delete it on the note page any time.</td></tr>
@@ -90,6 +82,7 @@
     <section class="card" aria-labelledby="h-contact">
       <h2 id="h-contact">Questions</h2>
       <p class="muted" id="contact">Use the support tab on Till Morning's Chrome Web Store page.</p>
+      <p class="fine"><a href="terms.html">Terms of use</a></p>
     </section>
   </main>
   <script src="../shared/config.js"></script>

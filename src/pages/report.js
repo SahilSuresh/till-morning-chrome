@@ -15,7 +15,7 @@ async function render() {
   const period = range === 'week' ? ledger.week(new Date()) : ledger.month(new Date(), s.budget.payday);
   const r = ledger.report({ orders, parked, moments, budget: s.budget }, period);
 
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.range === range));
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-selected', String(b.dataset.range === range));
   $('title').textContent = range === 'week' ? 'This week' : `${period.name} spending`;
   $('total').textContent = pounds(r.total);
   $('of').textContent = r.budget ? `of ${money(r.budget)} · ${period.label}` : period.label;
@@ -63,7 +63,7 @@ async function render() {
   }
 }
 
-document.querySelector('.tabs').addEventListener('click', (e) => {
+document.querySelector('.seg').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-range]');
   if (!b) return;
   range = b.dataset.range;

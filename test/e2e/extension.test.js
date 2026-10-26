@@ -103,11 +103,11 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   assert.match(c.text, /It waits/);
   assert.match(c.text, /£87: 9 h/);
   assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);
-  assert.match(c.text, /Park the basket till morning/);
+  assert.match(c.text, /Park it till \d\d:\d\d/, 'the button says when it comes back');
   assert.match(c.text, /Nothing is sent anywhere/);
   assert.match(c.html, /class="mascot mood-calm"/, 'the mascot is on the card');
   // A big shop: the shop check says it's a known shop, with its shield.
-  assert.match(c.text, /Shop check Known shop ✓ The real asos\.com .* ✓ On the 30-shop list/);
+  assert.match(c.text, /Shop check Official site The real asos\.com This is the real asos\.com, one of the 30 big UK shops/);
   assert.match(c.html, /class="shield ok"/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'checkout-card.png') });
 
@@ -136,7 +136,7 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   await page.waitForTimeout(300);
   assert.equal(await card(page), null);
   const s = await sign(page, 2000);
-  assert.match(s.text, /Till Morning Known shop/);
+  assert.match(s.text, /Till Morning Official site/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'sign.png') });
   await s.done();
 
@@ -175,28 +175,33 @@ test('a note from calm you: record it on the note page, play it on the checkout 
   await setStorage({ settings: { nightLock: { on: false } } });
   const notePage = await context.newPage();
   await notePage.goto(`chrome-extension://${extId}/src/pages/note.html`);
-  assert.equal(await notePage.getAttribute('.tabs a[aria-current="page"]', 'href'), 'note.html');
+  assert.equal(await notePage.getAttribute('.navtabs a[aria-current="page"]', 'href'), 'note.html');
+  // Step 1: words. An idea shows big above the record button; your own words replace it.
+  await notePage.click('.idea >> nth=0');
+  assert.match(await notePage.textContent('#say'), /Say“Stay strong\. You don’t need this tonight\.”/);
+  await notePage.fill('#own', 'The holiday fund comes first.');
+  assert.equal(await notePage.$$eval('.idea[aria-checked="true"]', (x) => x.length), 0);
+  assert.match(await notePage.textContent('#say'), /The holiday fund comes first\./);
   await notePage.click('#rec');
   await notePage.waitForFunction(() => /Recording… \d+ s left/.test(document.getElementById('state').textContent));
   await notePage.waitForTimeout(2300);
   await notePage.click('#rec');
   await notePage.waitForSelector('#player:not([hidden])');
   assert.match(await notePage.textContent('#state'), /Recorded\. Tap to record again\./);
-  await notePage.click('.idea >> nth=2');
-  assert.match(await notePage.textContent('#ptext'), /Future you is the one who pays for this\./);
+  assert.match(await notePage.textContent('#ptext'), /The holiday fund comes first\./);
   if (SHOTS) await notePage.screenshot({ path: path.join(SHOTS, 'note-page.png'), fullPage: true });
   await notePage.click('#save');
   await notePage.waitForFunction(() => /Saved/.test(document.getElementById('saved').textContent));
   const note = await storage('note');
   assert.ok(note.data.length > 1000, 'the recording is kept');
   assert.ok(note.secs >= 2 && note.secs <= 4, `${note.secs} seconds`);
-  assert.equal(note.text, 'Future you is the one who pays for this.');
+  assert.equal(note.text, 'The holiday fund comes first.');
   await notePage.close();
 
   const page = await context.newPage();
   await page.goto(shop('www.asos.com', '/checkout'));
   const c = await waitForCard(page);
-  assert.match(c.text, /Your note from calm you “Future you is the one who pays for this\.”/);
+  assert.match(c.text, /Your note from calm you “The holiday fund comes first\.”/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'voice-card.png') });
   await c.click('[data-act="voice"]');
   let playing = false;
@@ -218,6 +223,19 @@ test('the waiting room and the toolbar pop-up show the parked basket', async () 
   await popup.waitForSelector('.ticket');
   assert.match(await popup.textContent('#list'), /asos\.com · £86\.50/);
   assert.match(await popup.textContent('#count'), /1 waiting/);
+
+  // The waiting room: a countdown, why it waits, and "Let it go now"; the Waiting tab counts it.
+  const room = await context.newPage();
+  await room.goto(`chrome-extension://${extId}/src/pages/waiting.html`);
+  await room.waitForSelector('.wt');
+  assert.match(await room.textContent('.wt'), /asos\.com.*£86\.50.*\d+ h( \d+ min)?\s*to go/s);
+  assert.match(await room.textContent('.wt-why'), /£87: 9 h/);
+  assert.ok(await room.$('.wt button[data-act="letGo"]'), 'it can be let go before it is ready');
+  assert.equal(await room.$('.wt button[data-act="open"]'), null, 'it opens only once it is ready');
+  assert.match(await room.textContent('#sum'), /1\s*basket waiting · £86\.50 on hold/);
+  await room.waitForFunction(() => document.getElementById('navcount').textContent === '1');
+  if (SHOTS) await room.screenshot({ path: path.join(SHOTS, 'waiting-room-countdown.png'), fullPage: true });
+  await room.close();
   if (SHOTS) {
     await popup.setViewportSize({ width: 360, height: 480 });
     await popup.screenshot({ path: path.join(SHOTS, 'popup.png') });
@@ -239,8 +257,8 @@ test('when the basket is ready, a notification and the waiting room offer Open o
   assert.ok(await room.$(`#t-${p.id}.focus`), 'the basket from the notification is highlighted');
   if (SHOTS) await room.screenshot({ path: path.join(SHOTS, 'waiting-room.png') });
   await room.click('button[data-act="letGo"]');
-  await room.waitForSelector('.ticket.done');
-  assert.match(await room.textContent('#list'), /Slept\s*on it/);
+  await room.waitForSelector('#done .ticket.done');
+  assert.match(await room.textContent('#done'), /Slept\s*on it/);
   assert.equal((await storage('parked'))[0].status, 'let-go');
   await room.close();
 });
@@ -315,7 +333,7 @@ test('over budget: the card says by how much, parks first, and lets you through 
   assert.match(c.text, /This basket £35\.00/);
   assert.match(c.text, /Budget left £30\.00/);
   assert.match(c.text, /£120 of £150 spent £5 over/);
-  assert.match(c.text, /Park it till morning Back to my basket Yes, I'm sure \(60-second wait\)/);
+  assert.match(c.text, /Park it till \d\d:\d\d[^B]* Back to my basket Yes, I'm sure \(60-second wait\)/);
   assert.match(c.text, /It only counts once the order goes through/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'over-budget.png') });
 
@@ -377,6 +395,14 @@ test('the report adds it up, and "Sent it back" takes an order off the limit', a
   assert.equal(await room.textContent('#total'), '£120.00');
   assert.match(await room.textContent('#facts'), /Sent back1 order · £86\.50/);
 
+  // The week/month switch works (the tabs at the top used to catch its clicks).
+  await room.click('.seg button[data-range="week"]');
+  await room.waitForFunction(() => document.getElementById('title').textContent === 'This week');
+  assert.equal(await room.getAttribute('.seg button[data-range="week"]', 'aria-selected'), 'true');
+  assert.match(await room.textContent('#of'), /\d+ \w+ to \d+ \w+/);
+  await room.click('.seg button[data-range="month"]');
+  await room.waitForFunction(() => /spending$/.test(document.getElementById('title').textContent));
+
   // Budget edits save straight away.
   await room.fill('#budgetform input[name="monthly"]', '300');
   await room.press('#budgetform input[name="monthly"]', 'Tab');
@@ -402,8 +428,8 @@ test('installing opens the welcome page, and the free week starts with no card',
   await welcome.waitForLoadState();
   assert.match(await welcome.textContent('h1'), /Till Morning checks your checkout/);
   // Every page is a tab away.
-  assert.deepEqual(await welcome.$$eval('.tabs a', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Waiting', 'Spending', 'Your note', 'Plan']);
-  assert.equal(await welcome.getAttribute('.tabs a[aria-current="page"]', 'href'), 'welcome.html');
+  assert.deepEqual(await welcome.$$eval('.navtabs .tx', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Waiting', 'Spending', 'Your note', 'Plan']);
+  assert.equal(await welcome.getAttribute('.navtabs a[aria-current="page"]', 'href'), 'welcome.html');
   // "✓ On." has one tick (the style sheet used to add a second).
   assert.equal(await welcome.evaluate(() => { const p = document.getElementById('allstatus'); p.className = 'status ok'; return getComputedStyle(p, '::before').content; }), 'none');
   assert.match(await welcome.textContent('main'), /No card, so there's nothing to cancel\. After that, the pause, budget and spending report are £3\.99 a month or £24\.99 a year\./);

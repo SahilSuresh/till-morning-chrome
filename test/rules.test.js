@@ -9,7 +9,7 @@ const hm = (d) => `${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${Str
 test('£86.50 at 21:10 waits 9 h, lands at night, so moves to 08:00', () => {
   const w = rules.wait({ price: 86.5, now: at(25, 21, 10) });
   assert.equal(hm(w.ready), '26 08:00');
-  assert.deepEqual([...w.why], ['£87: 9 h', 'Ready at night? 08:00']);
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 08:00']);
 });
 
 test('£20 or less waits 1 hour', () => {
