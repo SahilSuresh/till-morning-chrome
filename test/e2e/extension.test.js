@@ -103,8 +103,7 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   const c = await waitForCard(page);
   assert.ok(c, 'card did not appear');
   assert.match(c.text, /You're at checkout/);
-  assert.match(c.text, /2 items, £86\.50\. Sleep on it\?/);
-  assert.match(c.text, /Is it worth 7 h 13 min of your work\? About a whole working day, at £12 an hour\./, 'the price in hours of work, as a question');
+  assert.match(c.text, /Is £86\.50 worth 7 h 13 min of your work\? 2 items · A whole working day at £12 an hour/, 'the price in hours of work, as a question');
   assert.match(c.text, /It waits/);
   assert.match(c.text, /£87: 9 h/);
   assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);
@@ -327,7 +326,7 @@ test('single-page shops: the card appears when the checkout loads late', async (
   await page.click('#go');
   const c = await waitForCard(page, 8000);
   assert.ok(c, 'card did not appear after the SPA checkout loaded');
-  assert.match(c.text, /1 item, £24\./);
+  assert.match(c.text, /Is £24(\.\d\d)? worth .* of your work\? 1 item ·/);
   await c.done();
   await page.close();
 });

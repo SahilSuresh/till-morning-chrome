@@ -51,7 +51,7 @@
     .face::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(92,112,255,.55), rgba(139,92,246,.2) 58%, transparent); }
     .alarm .face::before { background: radial-gradient(closest-side, rgba(255,90,78,.5), rgba(255,143,120,.16) 58%, transparent); }
     .face svg { position: relative; animation: pop .6s cubic-bezier(.34,1.56,.64,1) .1s both, float 4.2s ease-in-out .8s infinite; }
-    .has-face > h2:first-of-type { padding-right: 80px; min-height: 64px; }
+    .has-face > h2:first-of-type { padding-right: 80px; min-height: 56px; }
     .x { position: relative; z-index: 1; }
     h2 { margin: 12px 0 0; font: 600 22px/1.15 ${D}; letter-spacing: -.01em; }
     p { margin: 6px 0 0; color: #B4B6E4; font-size: 14.5px; }
@@ -112,10 +112,17 @@
     @keyframes wave { to { transform: scaleY(.35); } }
     .acts { position: sticky; bottom: -14px; margin: 0 -18px; padding: 2px 18px 18px; background: linear-gradient(rgba(20,23,63,0), #14173F 16px); z-index: 1; }
     .alarm .acts { background: linear-gradient(rgba(26,22,64,0), #1A1640 16px); }
+    .card .scan.known .scan-note { display: none; }
+    .card .scan.known { padding: 8px 12px; }
+    .rule.tight { padding: 9px 14px 10px; }
+    .rule.tight .lab .big { margin-left: 4px; font-size: 20px; }
+    .rule.tight .chips { margin-top: 6px; }
+    .note { margin-top: 8px; padding: 7px 11px; font-size: 12.5px; }
+    .acts .fine { margin-top: 2px; font-size: 11px; }
     .worth { display: flex; align-items: center; gap: 11px; margin-top: 10px; padding: 9px 12px; border-radius: 18px; background: rgba(255,201,77,.11); border: 1.5px solid rgba(255,201,77,.42); }
     .worth i { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 18px; background: rgba(255,201,77,.2); }
     .worth span { min-width: 0; display: grid; line-height: 1.3; }
-    .worth b { font: 600 16px/1.2 ${D}; color: #FFE7A3; }
+    .worth b { font: 600 15.5px/1.2 ${D}; color: #FFE7A3; }
     .worth small { font-size: 12.5px; font-weight: 600; color: #B4B6E4; margin-top: 2px; }
     .facts { margin-top: 10px; border-radius: 16px; padding: 6px 12px 4px; background: rgba(147,165,255,.07); border: 1px solid #2A2F72; }
     .facts-h { font-size: 11px; font-weight: 800; color: #8A8EC6; letter-spacing: .02em; }
@@ -401,8 +408,8 @@
     // The price in hours of work, asked as a question: "Is it worth 1 h 20 min of your work?"
     const days = w.workHours >= 7 ? Math.max(1, Math.round(w.workHours / 7.5 * 2) / 2) : 0;
     const worth = w.work
-      ? `<div class="worth"><i aria-hidden="true">⏳</i><span><b>Is it worth ${esc(w.work)} of your work?</b>
-          <small>${days ? `About ${days === 1 ? 'a whole working day' : `${days} working days`}, at ${money(w.wage)} an hour.` : `That's how long it takes to earn ${money(total)}, at ${money(w.wage)} an hour.`}</small></span></div>`
+      ? `<div class="worth"><i aria-hidden="true">⏳</i><span><b>Is ${money(total)} worth ${esc(w.work)} of your work?</b>
+          <small>${items ? `${rules.items(items)} · ` : ''}${days ? `${days === 1 ? 'A whole working day' : `${days} working days`} at ${money(w.wage)} an hour` : `What you earn in that time at ${money(w.wage)} an hour`}</small></span></div>`
       : '';
     const nightLine = w.night ? ` Night lock is on until ${esc(w.nightEnds)}.` : '';
     // The shop offers pay-later; nobody has chosen it yet, so the note says "if".
@@ -415,7 +422,7 @@
     const parkLabel = `Park it till ${esc(String(w.ready || 'morning').replace(' today', ''))}`;
     // A few facts from your own log: this shop this month, how parked baskets here went, what's left
     // a day, what's still owed on pay-later. Worked out in the service worker.
-    const facts = Array.isArray(w.facts) ? w.facts.slice(0, 3) : [];
+    const facts = Array.isArray(w.facts) ? w.facts.slice(0, 2) : [];
     const factsBox = facts.length
       ? `<div class="facts" role="group" aria-label="From your own log"><div class="facts-h">From your own log</div>${facts.map((f) =>
         `<div class="fact" data-fact="${esc(f.key)}"><i aria-hidden="true">${esc(f.icon)}</i><span><b>${esc(f.text)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ''}</span></div>`).join('')}</div>`
@@ -474,8 +481,7 @@
     } else {
       const left = m && m.budget.monthly > 0 && !facts.some((f) => f.key === 'budget') ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
       const ruleBox = w.waits
-        ? `<div class="rule"><div class="row"><span class="lab">It waits</span><span class="big">${esc(w.waits)}</span></div>
-             <div class="when">Ready ${esc(w.ready)}</div>${chips}${w.night ? '' : whyNight}</div>`
+        ? `<div class="rule tight"><div class="row"><span class="lab">It waits <b class="big">${esc(w.waits)}</b></span><span class="when">Ready ${esc(w.ready)}</span></div>${chips}</div>`
         : '';
       const buttons = w.night
         ? `<div class="acts"><button class="main" data-act="park">${parkLabel}</button>
@@ -486,10 +492,9 @@
            <button class="ghost" data-act="planned">I planned this, carry on</button></div>`;
       html = `
         <h2>${w.night ? "It's late. This can wait till morning." : "You're at checkout"}</h2>
-        <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${w.night ? nightLine : ' Sleep on it?'}${left}</p>
+        ${worth ? '' : `<p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${w.night ? nightLine : ' Sleep on it?'}${left}</p>`}
         ${worth}${ruleBox}${factsBox}${later}${calmYou}
-        ${buttons}
-        <p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p>`;
+        ${buttons.replace(/<\/div>$/, '<p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p></div>')}`;
     }
 
     // What happened at an over-budget (or no-buy) check goes in the report: parked, back, or went
