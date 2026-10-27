@@ -15,7 +15,7 @@ async function render() {
   const period = range === 'week' ? ledger.week(new Date()) : ledger.month(new Date(), s.budget.payday);
   const r = ledger.report({ orders, parked, moments, budget: s.budget }, period);
 
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.range === range));
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-selected', String(b.dataset.range === range));
   $('title').textContent = range === 'week' ? 'This week' : `${period.name} spending`;
   $('total').textContent = pounds(r.total);
   $('of').textContent = r.budget ? `of ${money(r.budget)} · ${period.label}` : period.label;
@@ -26,14 +26,29 @@ async function render() {
   }
   $('left').textContent = r.budget ? (r.left >= 0 ? `${money(r.left)} left · ${ledger.resets(period)}` : `${money(-r.left)} over · ${ledger.resets(period)}`) : '';
   $('later').textContent = r.stillToPay.amount > 0 ? `Still to pay later ${pounds(r.stillToPay.amount)}` : '';
+  // What's left a day till it resets, and how it compares with this point last time.
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  $('pace').hidden = !r.pace;
+  $('pace').textContent = r.pace ? (r.pace.days === 1 ? `${money(r.pace.each)} left for today` : `About ${money(r.pace.each)} a day for ${r.pace.days} days`) : '';
+  $('vs').hidden = !r.vs;
+  $('vs').textContent = r.vs ? cap(ledger.lastTimeText(r.vs)) : '';
+  $('vs').classList.toggle('more', !!r.vs && r.vs.diff >= 1);
+  $('hints').hidden = !r.pace && !r.vs;
 
   $('types').innerHTML = r.byType.length
-    ? r.byType.map((t) => `<div class="line"><span>${esc(t.type)}</span><b>${pounds(t.amount)}</b></div>`).join('')
+    ? r.byType.map((t) => `<div class="line type" data-type="${esc(t.type)}" style="--share:${r.total > 0 ? Math.round((t.amount / r.total) * 100) : 0}%"><span>${esc(t.type)}</span><b>${pounds(t.amount)}</b></div>`).join('')
     : '<div class="line muted"><span>Nothing counted yet.</span></div>';
 
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  // The shops the money went to, biggest first.
+  $('shops').hidden = !r.top.length;
+  $('shoplist').innerHTML = r.top.map((t, i) => `<div class="line shop" style="--tint:${['#FFC94D', '#93A5FF', '#FF8FA3'][i]}">
+      <i aria-hidden="true">${esc(t.shop.replace(/^[^a-z0-9]+/i, '').charAt(0).toUpperCase() || '?')}</i>
+      <span class="sn"><b>${esc(t.shop)}</b><small>${plural(t.orders, 'order')}</small></span><b>${pounds(t.amount)}</b></div>`).join('');
+
   $('facts').innerHTML = [
     ['Still to pay later', r.stillToPay.plans ? `${pounds(r.stillToPay.amount)} · ${plural(r.stillToPay.plans, 'plan')}` : 'Nothing'],
+    ...(r.nextDue ? [['Next pay-later payment', `${pounds(r.nextDue.amount)} on ${day(r.nextDue.due)}`]] : []),
     ['Over budget at checkout', r.overBudget.times ? `${plural(r.overBudget.times, 'time')} · parked ${r.overBudget.parked}, went ahead ${r.overBudget.wentAhead}${r.overBudget.tookOneOut ? `, took one out ${r.overBudget.tookOneOut}` : ''}` : 'Not yet'],
     ['Baskets slept on', r.sleptOn.baskets ? `${r.sleptOn.baskets} · let go ${r.sleptOn.letGo}` : 'None yet'],
     ['Sent back', r.sentBack.orders ? `${plural(r.sentBack.orders, 'order')} · ${pounds(r.sentBack.amount)}` : 'Nothing'],
@@ -63,7 +78,7 @@ async function render() {
   }
 }
 
-document.querySelector('.tabs').addEventListener('click', (e) => {
+document.querySelector('.seg').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-range]');
   if (!b) return;
   range = b.dataset.range;

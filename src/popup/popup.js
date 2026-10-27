@@ -41,7 +41,15 @@ async function renderMeter(s) {
   link.href = b > 0 ? '../pages/report.html' : '../pages/report.html#budget';
 }
 
+// Hello, as the app says it, by the time of day.
+function greet() {
+  const h = new Date().getHours();
+  document.getElementById('greet').textContent =
+    h < 5 ? 'Up late?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 23 ? 'Good evening' : 'Up late?';
+}
+
 async function render() {
+  greet();
   const list = ticket.sortTickets(await store.parked());
   const waiting = list.filter((p) => p.status === 'waiting' || p.status === 'ready');
   document.getElementById('count').textContent = waiting.length ? `${waiting.length} waiting` : '';
@@ -51,6 +59,8 @@ async function render() {
   renderPlan();
   renderMeter(s);
   document.getElementById('night').checked = s.nightLock.on;
+  document.getElementById('nightpill').hidden = !s.nightLock.on;
+  document.getElementById('nighthours').textContent = `${rules.hh(s.nightLock.from)} to ${rules.hh(s.nightLock.to)}`;
   document.getElementById('wage').value = s.wage;
 }
 
@@ -63,6 +73,7 @@ document.getElementById('list').addEventListener('click', async (e) => {
 document.getElementById('night').addEventListener('change', async (e) => {
   const s = await store.settings();
   store.saveSettings({ nightLock: { ...s.nightLock, on: e.target.checked } });
+  document.getElementById('nightpill').hidden = !e.target.checked;
 });
 document.getElementById('wage').addEventListener('change', (e) => {
   const v = parseFloat(e.target.value);
@@ -77,28 +88,28 @@ render();
 const $ = (id) => document.getElementById(id);
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// The same shop-check panel as the checkout card: a shield, and the six checks ticked off or flagged.
+const checks = globalThis.TM.checks;
+document.head.insertAdjacentHTML('beforeend', `<style>${checks.css('"Fredoka", ui-rounded, system-ui, sans-serif')}</style>`);
 function verdictHtml(r) {
   const list = (r.reasons || []).map((x) => `<li>${escHtml(x)}</li>`).join('');
-  const how = '<button class="link" id="howto">How to check it yourself</button>';
-  const age = r.lookupFailed ? '<p>The registry didn\'t answer, so the site\'s age wasn\'t checked.</p>' : '';
+  const how = '<button class="link" data-act="howto">How to check it yourself</button>';
   if (r.level === 'high') {
     const n = r.count || (r.reasons || []).length;
     const more = n > (r.reasons || []).length ? `<p>and ${n - r.reasons.length} more.</p>` : '';
-    return `<b class="high">✕ High risk</b><p>${escHtml(r.domain)} shows ${n} risk signal${n === 1 ? '' : 's'}.</p><ul>${list}</ul>${more}<p>Risk signals, not proof.</p>${age}${how}`;
+    return `${checks.panel('high', r)}<p>${escHtml(r.domain)} shows ${n} warning sign${n === 1 ? '' : 's'}.</p><ul class="why">${list}</ul>${more}<p>Warning signs, not proof.</p>${how}`;
   }
-  if (r.level === 'look') {
-    return `<b class="look">? Worth a closer look</b><ul>${list}</ul><p>No other risk signals found. That isn't a guarantee.</p>${age}${how}`;
-  }
-  if (r.level === 'unreadable') return '<b class="look">Couldn\'t read this shop yet</b><p>The page is showing a security check, or hasn\'t loaded. Try again once the shop\'s page is showing.</p>';
-  if (r.level === 'trusted') return `<b class="none">You trust ${escHtml(r.domain)}</b><p>You told Till Morning you trust this shop, so it doesn't warn you about it.</p>`;
-  return `<b class="none">✓ No risk signals found</b><p>${r.known ? `${escHtml(r.domain)} is a well-known shop. ` : ''}That isn't a guarantee.</p>${age}`;
+  if (r.level === 'look') return checks.panel('look', r);
+  if (r.level === 'unreadable') return `${checks.panel('unreadable', r)}<p>Try again once the shop's page is showing.</p>`;
+  if (r.level === 'trusted') return checks.panel('trusted', r);
+  return checks.panel('none', r);
 }
 
 $('legit').addEventListener('click', async () => {
   const v = $('verdict');
   const button = $('legit');
   v.hidden = false;
-  v.innerHTML = 'Reading this shop’s pages…';
+  v.innerHTML = checks.panel('busy');
   button.disabled = true;
   try {
     // ?tab=<id> picks the tab when this page is opened outside the toolbar (the browser tests do this).
@@ -113,7 +124,7 @@ $('legit').addEventListener('click', async () => {
     const r = await chrome.runtime.sendMessage({ type: 'scan', snapshot });
     if (!r || !r.ok) throw new Error('no answer');
     v.innerHTML = verdictHtml(r);
-    $('howto')?.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'howto', domain: r.domain, reasons: r.all || r.reasons, level: r.level }));
+    v.querySelector('[data-act="howto"]')?.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'howto', domain: r.domain, reasons: r.all || r.reasons, level: r.level }));
   } catch (e) {
     v.textContent = "Couldn't read this page. Chrome doesn't let extensions read some pages, like the Chrome Web Store.";
   } finally {

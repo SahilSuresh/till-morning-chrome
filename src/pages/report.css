@@ -2,9 +2,9 @@ main { max-width: 600px; margin: 0 auto; padding: 36px 16px 64px; display: flex;
 h1 { font-size: 30px; }
 h2 { font-size: 18px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.tabs { display: flex; background: var(--surface); border: 1.5px solid var(--edge); border-radius: 99px; padding: 3px; }
-.tabs button { background: none; color: var(--t2); padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: 13.5px; }
-.tabs button[aria-selected="true"] { background: var(--blue); color: #fff; }
+.seg { display: flex; background: var(--surface); border: 1.5px solid var(--edge); border-radius: 99px; padding: 3px; }
+.seg button { background: none; color: var(--t2); padding: 6px 14px; border-radius: 99px; font-weight: 700; font-size: 13.5px; }
+.seg button[aria-selected="true"] { background: var(--blue); color: #fff; }
 .total b { font: 600 34px var(--display); }
 .total .bar { margin: 10px 0 8px; }
 .split { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -41,3 +41,52 @@ details summary { cursor: pointer; font-weight: 700; color: var(--blue-l); }
 .empty { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 14px; padding: 14px; margin: 0; }
 @media (max-width: 420px) { .form, #budgetform { grid-template-columns: 1fr; } }
 .btn.inline { display: inline-block; width: auto; padding: 10px 22px; }
+
+/* ---- The fun layer, from the iPhone app ---- */
+.seg { padding: 4px; box-shadow: 0 3px 0 #0A0C26; }
+.seg button { padding: 7px 16px; transition: background .2s, color .2s; }
+.seg button[aria-selected="true"] { background: linear-gradient(180deg, var(--blue-top), var(--blue)); box-shadow: 0 3px 0 var(--blue-edge); }
+.total { padding-right: 112px; }
+.total b { font: 700 42px/1.05 var(--display); letter-spacing: -.02em; }
+.total-art { position: absolute; right: 12px; top: -8px; }
+.top { position: relative; z-index: 2; }
+.total-art::before { background: radial-gradient(closest-side, rgba(255,255,255,.35), transparent); }
+@media (max-width: 420px) { .total { padding-right: 18px; padding-top: 64px; } }
+/* Where it went: a coloured round icon per kind of shop, and a bar for its share. */
+.line.type { position: relative; align-items: center; padding: 10px 0 14px 46px; }
+.line.type::before { content: "🛍️"; position: absolute; left: 0; top: 8px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; background: rgba(147,165,255,.18); }
+.line.type::after { content: ""; position: absolute; left: 46px; right: 0; bottom: 6px; height: 5px; border-radius: 99px; background: linear-gradient(90deg, var(--c, var(--blue-l)) var(--share, 0%), #23275E var(--share, 0%)); }
+.line.type[data-type="Fashion"] { --c: #FF8FA3; }
+.line.type[data-type="Fashion"]::before { content: "👗"; background: rgba(255,143,163,.18); }
+.line.type[data-type="Marketplace"] { --c: #FFC94D; }
+.line.type[data-type="Marketplace"]::before { content: "📦"; background: rgba(255,201,77,.18); }
+.line.type[data-type="Home and tech"] { --c: #93A5FF; }
+.line.type[data-type="Home and tech"]::before { content: "🔌"; background: rgba(147,165,255,.2); }
+.line.type[data-type="Beauty and chemist"] { --c: #C4B5FD; }
+.line.type[data-type="Beauty and chemist"]::before { content: "💄"; background: rgba(196,181,253,.2); }
+.line.type[data-type="Takeaway"] { --c: #5EE9B5; }
+.line.type[data-type="Takeaway"]::before { content: "🍕"; background: rgba(94,233,181,.16); }
+.line.type[data-type="Other"] { --c: #8A8EC6; }
+.line.type[data-type="Other"]::before { content: "🛒"; background: rgba(138,142,198,.2); }
+.order { border-radius: 18px; padding: 12px 14px; box-shadow: 0 3px 0 #0A0C26; animation: rise .4s var(--ease) both; }
+.order .acts button { transition: background .15s; }
+.order .acts button:hover { background: #2A2F72; }
+.picks label { transition: transform .2s var(--spring), background .15s; }
+.picks label:has(input:checked) { transform: scale(1.04); box-shadow: 0 3px 0 #5B33D6; }
+#facts .line span:first-child { font-weight: 700; }
+details summary { list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+/* What's left a day, and this point last time: pills on the blue card. */
+.hints { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hints[hidden], .hint[hidden] { display: none; }
+.hint { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; background: rgba(10,14,80,.4); color: #fff; font-size: 13px; font-weight: 700; }
+#pace::before { content: "📅"; }
+#vs::before { content: "↘"; font-weight: 900; color: #5EE9B5; }
+#vs.more::before { content: "↗"; color: #FFC94D; }
+/* Top shops: a lettered tile, the shop, how many orders, the amount. */
+#shoplist { margin-top: 6px; }
+.line.shop { align-items: center; }
+.line.shop i { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font: 700 17px var(--display); font-style: normal; color: var(--ink); background: var(--tint); box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.line.shop .sn { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.line.shop .sn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line.shop .sn small { font-size: 12.5px; color: var(--t2); font-weight: 600; }

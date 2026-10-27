@@ -32,6 +32,19 @@ async function fill() {
   f.perOrder.value = s.budget.perOrder ?? '';
   f.payday.value = s.budget.payday;
   $('night').checked = s.nightLock.on;
+  $('nfrom').value = String(s.nightLock.from);
+  $('nto').value = String(s.nightLock.to);
+}
+// Your night's hours: when it starts (20:00 to 01:00) and when it ends (05:00 to 10:00).
+const hourOptions = (hours) => hours.map((h) => `<option value="${h}">${rules.hh(h)}</option>`).join('');
+$('nfrom').innerHTML = hourOptions([20, 21, 22, 23, 0, 1]);
+$('nto').innerHTML = hourOptions([5, 6, 7, 8, 9, 10]);
+for (const id of ['nfrom', 'nto']) {
+  $(id).addEventListener('change', async () => {
+    const s = await store.settings();
+    await store.saveSettings({ nightLock: { ...s.nightLock, from: Number($('nfrom').value), to: Number($('nto').value) } });
+    $('saved').textContent = `Saved. Your night is ${rules.hh(Number($('nfrom').value))} to ${rules.hh(Number($('nto').value))}.`;
+  });
 }
 const num = (v) => (Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null);
 $('setup').addEventListener('change', async (e) => {
@@ -49,3 +62,10 @@ $('night').addEventListener('change', async (e) => {
   $('saved').textContent = 'Saved.';
 });
 fill();
+
+// ---- A note from calm you ---------------------------------------------------------------------------
+chrome.storage.local.get('note').then(({ note }) => {
+  if (!note || !note.data) return;
+  $('notewhat').textContent = note.text ? `Your note is on the checkout card, in your own voice: “${note.text}”` : `Your note is on the checkout card: ${note.secs} seconds, in your own voice.`;
+  $('notego').textContent = 'Change your note';
+});

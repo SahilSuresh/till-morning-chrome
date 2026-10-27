@@ -1,29 +1,55 @@
-body { width: 340px; }
+body { width: 360px; min-height: 0; }
 .popup { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
-.head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hello { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.greet { font-size: 27px; margin: -4px 0 -4px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .head h2 { font-size: 19px; }
-.list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.settings { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--edge); padding-top: 12px; }
-.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; color: var(--t2); font-weight: 600; }
-.row input[type="number"] { width: 72px; background: var(--input); color: var(--t1); border: 1.5px solid var(--edge); border-radius: 10px; padding: 5px 8px; font: inherit; }
-.row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); }
+.head h2.label { font: 800 11.5px/1 var(--body); letter-spacing: .14em; }
+.list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.settings { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--t1); font-weight: 700; cursor: pointer; }
+.row + .row { border-top: 1px solid #23275E; padding-top: 12px; }
+.row input[type="number"] { width: 76px; text-align: center; font: 600 16px var(--display); }
 .fine { margin: 0; font-size: 12px; color: var(--t3); text-align: center; }
-.meter { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
-.meter .spent b { font: 600 24px var(--display); }
-.legit { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
-.verdict { font-size: 13.5px; color: var(--t2); }
-.verdict b { display: block; font: 600 17px var(--display); margin-bottom: 2px; }
-.verdict b.high { color: var(--coral); }
-.verdict b.look { color: var(--amber); }
-.verdict b.none { color: var(--mint); }
-.verdict ul { margin: 6px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.verdict li::before { content: "! "; font-weight: 800; color: var(--amber); }
-.verdict .high + p + ul li::before { content: "✕ "; color: var(--coral); }
-.verdict p { margin: 4px 0 0; }
-.verdict .link { background: none; padding: 0; color: var(--blue-l); font-weight: 700; text-decoration: underline; font-size: 13px; margin-top: 6px; }
-.row .hint { display: block; font-size: 11.5px; color: var(--t3); font-weight: 500; }
-.planline { display: block; text-decoration: none; border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700; background: var(--raised); color: var(--t2); border: 1.5px solid var(--edge); }
-.planline b { color: var(--t1); }
-.planline.off { background: rgba(255,201,77,.12); border-color: rgba(255,201,77,.35); color: var(--amber); }
 .fine a { color: var(--t3); }
-.nobuy { margin-top: 6px; color: var(--lilac); font-weight: 700; }
+
+/* This month, on the blue volt card with the PAUSE mascot. */
+.meter { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px 14px; overflow: visible; }
+.meter .head { justify-content: flex-start; gap: 10px; padding-right: 76px; }
+.meter .head h2 { font-size: 18px; }
+.meter .spent { padding-right: 76px; }
+.meter .spent b { font: 700 36px/1.05 var(--display); letter-spacing: -.02em; }
+.meter-art { position: absolute; right: 8px; top: -18px; }
+.meter-art::before { background: radial-gradient(closest-side, rgba(255,255,255,.35), transparent); }
+.meter .go { align-self: flex-start; margin-top: 4px; text-decoration: none; background: rgba(255,255,255,.18); color: #fff; border-radius: 99px; padding: 5px 12px; font: 800 12.5px var(--body); transition: background .15s; }
+.meter .go::after { content: " →"; }
+.meter .go:hover { background: rgba(255,255,255,.28); }
+.nobuy { margin-top: 2px; color: #fff; font-weight: 800; background: rgba(139,92,246,.45); border-radius: 12px; padding: 5px 9px; }
+
+/* Is this legit? */
+.legit { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+.legit-top { display: flex; align-items: center; gap: 14px; }
+.legit-top p { margin: 3px 0 0; }
+.legit .btn[disabled] { opacity: .7; cursor: progress; }
+.verdict { margin-top: 2px; font-size: 13.5px; color: var(--t2); animation: pop .4s var(--spring) both; }
+.verdict:empty { display: none; }
+.verdict .scan { margin-top: 12px; }
+.verdict .scan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.verdict > p { margin: 8px 2px 0; }
+.verdict .why { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.verdict .why li { color: var(--t1); font-weight: 600; background: rgba(255,90,78,.08); border-radius: 10px; padding: 6px 9px; }
+.verdict .why li::before { content: "✕ "; color: var(--coral); font-weight: 900; }
+.verdict .link { background: none; padding: 0; color: var(--blue-l); font-weight: 700; text-decoration: underline; font-size: 13px; margin-top: 8px; cursor: pointer; }
+.row .hint { display: block; font-size: 11.5px; color: var(--t3); font-weight: 600; margin-top: 1px; }
+
+/* The free week, or the nudge when the pause is off. */
+.planline { display: block; text-decoration: none; border-radius: 16px; padding: 9px 14px; font-size: 13px; font-weight: 700; color: var(--t1);
+  background: linear-gradient(90deg, rgba(124,77,255,.35), rgba(160,102,255,.2)); border: 1.5px solid rgba(196,181,253,.35); }
+.planline b { color: var(--lilac); }
+.planline::after { content: " →"; color: var(--lilac); }
+.planline.off { background: rgba(255,201,77,.12); border-color: rgba(255,201,77,.4); color: var(--amber); }
+.planline.off b { color: var(--amber); }
+
+.emptybox { display: flex; align-items: center; gap: 14px; margin-top: 10px; background: #12153A; border: 1.5px dashed #2E3374; border-radius: 18px; padding: 12px 14px; }
+.emptybox:has(.empty[hidden]) { display: none; }
+.emptybox .empty { margin: 0; }

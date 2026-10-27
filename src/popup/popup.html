@@ -8,39 +8,51 @@
 </head>
 <body>
   <main class="popup">
-    <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</div>
+    <header class="hello">
+      <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</div>
+      <span class="pill" id="nightpill" hidden>☾ Night lock on</span>
+    </header>
+    <h1 class="greet" id="greet">Hello</h1>
     <a class="planline" id="planline" href="../pages/plan.html" target="_blank" hidden></a>
+    <section class="meter card volt" aria-labelledby="mname">
+      <span class="sticker meter-art"><img src="../shared/art/welcome.webp" alt="" width="74" height="74"></span>
+      <div class="head"><h2 id="mname">This month</h2><span class="small" id="mlabel"></span></div>
+      <div class="spent"><b id="mspent">£0</b> <span class="small" id="mof"></span></div>
+      <div class="bar" id="mbarwrap" hidden><i id="mbar"></i></div>
+      <div class="small" id="mleft"></div>
+      <div class="nobuy small" id="nobuyline" hidden></div>
+      <a class="go" id="report" href="../pages/report.html" target="_blank">Spending report</a>
+    </section>
     <section class="legit card" aria-labelledby="lg">
-      <h2 id="lg">Is this legit?</h2>
+      <div class="legit-top">
+        <span class="sticker"><img src="../shared/art/puzzle.webp" alt="" width="58" height="58"></span>
+        <div><h2 id="lg">Is this legit?</h2><p class="muted small">Checks the shop on this tab for scam signals. Free.</p></div>
+      </div>
       <button class="btn primary" id="legit">Check this page</button>
       <div class="verdict" id="verdict" role="status" hidden></div>
     </section>
-    <section class="meter card" aria-labelledby="mname">
-      <div class="head"><h2 id="mname">This month</h2><span class="muted small" id="mlabel"></span></div>
-      <div class="spent"><b id="mspent">£0</b> <span class="muted small" id="mof"></span></div>
-      <div class="bar" id="mbarwrap" hidden><i id="mbar"></i></div>
-      <div class="muted small" id="mleft"></div>
-      <div class="nobuy small" id="nobuyline" hidden></div>
-      <a class="small" id="report" href="../pages/report.html" target="_blank">Spending report</a>
-    </section>
     <section aria-labelledby="wr">
-      <div class="head"><h2 id="wr">Waiting room</h2><span class="muted small" id="count"></span></div>
+      <div class="head"><h2 class="label" id="wr">Waiting room</h2><span class="pill lilac" id="count"></span></div>
       <div class="list" id="list"></div>
-      <p class="muted small empty" id="empty" hidden>Nothing waiting. When you're at a checkout, "Park the basket till morning" puts it here.</p>
+      <div class="emptybox" id="emptybox">
+        <span class="sticker"><img src="../shared/art/ticket.webp" alt="" width="54" height="54"></span>
+        <p class="muted small empty" id="empty" hidden>Nothing waiting. When you're at a checkout, "Park the basket till morning" puts it here.</p>
+      </div>
     </section>
     <a class="btn second" id="all" href="../pages/waiting.html" target="_blank">Open the waiting room</a>
-    <section class="settings" aria-label="Settings">
-      <label class="row"><span>Check every shop's checkout<small class="hint">Not just the 30 big shops. Read on this computer.</small></span><input type="checkbox" id="allsites"></label>
-      <label class="row"><span>Night lock, 23:00 to 07:00</span><input type="checkbox" id="night"></label>
-      <label class="row"><span>Your pay, £ an hour</span><input type="number" id="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
+    <section class="settings card" aria-label="Settings">
+      <label class="row"><span>Check every shop's checkout<small class="hint">Not just the 30 big shops. Read on this computer.</small></span><input type="checkbox" class="switch" id="allsites"></label>
+      <label class="row"><span>Night lock, <span id="nighthours">23:00 to 07:00</span><small class="hint">Checkout waits till morning. Change the hours on Home.</small></span><input type="checkbox" class="switch" id="night"></label>
+      <label class="row"><span>Your pay, £ an hour<small class="hint">Shows a basket in hours of work.</small></span><input type="number" id="wage" min="1" max="500" step="0.5" inputmode="decimal"></label>
     </section>
-    <p class="fine">Everything is checked on this computer. Only a shop's web address is looked up.<br><a href="../pages/privacy.html" target="_blank">Privacy</a> · <a href="../pages/plan.html" target="_blank">Your plan</a></p>
+    <p class="fine">Everything is checked on this computer. Only a shop's web address is looked up.<br><a href="../pages/welcome.html" target="_blank">Home</a> · <a href="../pages/note.html" target="_blank">Your note</a> · <a href="../pages/plan.html" target="_blank">Your plan</a> · <a href="../pages/privacy.html" target="_blank">Privacy</a> · <a href="../pages/terms.html" target="_blank">Terms</a></p>
   </main>
   <script src="../shared/rules.js"></script>
   <script src="../shared/store.js"></script>
   <script src="../shared/plan.js"></script>
   <script src="../shared/ticket.js"></script>
   <script src="../shared/ledger.js"></script>
+  <script src="../shared/checks.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

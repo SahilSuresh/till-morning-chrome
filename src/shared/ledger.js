@@ -232,7 +232,146 @@
       orders: orders
         .filter((o) => o.status !== 'not-order' && (within(o.at, p) || (o.returnedAt && within(o.returnedAt, p))))
         .sort((a, b) => b.at - a.at),
+      // What's left a day till it resets, how it compares with last time, the top shops, and the
+      // next pay-later payment.
+      pace: budget !== null && total < budget && now < p.end.getTime() ? perDay(budget - total, p, now) : null,
+      vs: lastTime(orders, p, now),
+      top: topShops(orders, p, 3),
+      nextDue: nextDue(orders, now),
     };
+  }
+
+  // ---- Help at checkout and on the Spending page ------------------------------------------------------
+  // Plain facts from the person's own log. Never what was "saved", never a telling-off.
+  const gbp = (v) => (Number.isInteger(v) ? `£${v.toLocaleString('en-GB')}` : `£${Number(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; };
+  const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+  // "today", "yesterday", "3 days ago".
+  function ago(t, now = Date.now()) {
+    const n = Math.round((startOfDay(now) - startOfDay(t)) / DAY);
+    return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
+  }
+
+  // Days left in the period, counting today: on Fri 23 Oct, with the month resetting on Wed 28 Oct, 5.
+  function daysLeft(p, now = Date.now()) {
+    return Math.max(1, Math.round((p.end.getTime() - startOfDay(now).getTime()) / DAY));
+  }
+
+  // What's left, spread over the days till it resets: { days, each }.
+  function perDay(left, p, now = Date.now()) {
+    const days = daysLeft(p, now);
+    return { days, each: round(Math.max(0, left) / days) };
+  }
+
+  // The period before this one: last week, or last budget month.
+  function previous(p) {
+    const before = new Date(p.start.getTime() - 1);
+    return p.kind === 'week' ? week(before) : month(before, p.payday);
+  }
+
+  // Spent by this point in the last period: { name, then, diff }. null when the log has nothing from
+  // then (a first month says nothing, rather than "£300 more than September").
+  function lastTime(orders, p, now = Date.now()) {
+    const prev = previous(p);
+    if (!orders.some((o) => o.status !== 'not-order' && within(o.at, prev))) return null;
+    const cut = Math.min(prev.end.getTime(), prev.start.getTime() + Math.max(0, now - p.start.getTime()));
+    const then = round(orders.filter((o) => counts(o) && o.at >= prev.start.getTime() && o.at < cut).reduce((s, o) => s + o.total, 0));
+    const sofar = round(orders.filter((o) => counts(o) && within(o.at, p) && o.at <= now).reduce((s, o) => s + o.total, 0));
+    return { name: p.kind === 'week' ? 'last week' : prev.name, then, diff: round(sofar - then) };
+  }
+
+  // "£40.00 less than at this point in September", "about the same as at this point last week".
+  function lastTimeText(v) {
+    if (!v) return '';
+    const when = v.name === 'last week' ? 'at this point last week' : `at this point in ${v.name}`;
+    if (Math.abs(v.diff) < 1) return `about the same as ${when}`;
+    return `${gbp(Math.abs(v.diff))} ${v.diff > 0 ? 'more' : 'less'} than ${when}`;
+  }
+
+  // Where the money went, by shop: [{ shop, amount, orders }], biggest first.
+  function topShops(orders, p, n = 3) {
+    const by = {};
+    for (const o of orders) {
+      if (!counts(o) || !within(o.at, p)) continue;
+      const key = shopOf(o.host);
+      if (!by[key]) by[key] = { shop: bundled(o.host) ? key : String(o.host || '').replace(/^(www|m)\./i, ''), amount: 0, orders: 0 };
+      by[key].amount = round(by[key].amount + o.total);
+      by[key].orders += 1;
+    }
+    return Object.values(by).sort((a, b) => b.amount - a.amount || b.orders - a.orders).slice(0, n);
+  }
+
+  // The next pay-later payment after today: { amount, due, plans }. Payments due the same day add up.
+  function nextDue(orders, now = Date.now()) {
+    const end = new Date(now);
+    end.setHours(23, 59, 59, 999);
+    const all = [];
+    for (const o of orders) if (counts(o) && o.plan) for (const i of o.plan) if (i.due > end.getTime()) all.push(i);
+    if (!all.length) return null;
+    const first = Math.min(...all.map((i) => i.due));
+    const day = startOfDay(first).getTime();
+    const same = all.filter((i) => startOfDay(i.due).getTime() === day);
+    return { amount: round(same.reduce((s, i) => s + i.amount, 0)), due: first, plans: same.length };
+  }
+
+  // The few facts worth seeing before paying, from the person's own log: [{ key, icon, text, sub }],
+  // at most four. `over` leaves the budget out (the over-budget card already shows it).
+  function checkoutFacts({ orders = [], parked = [], budget = null } = {}, host, price, now = Date.now(), { over = false } = {}) {
+    const shop = shopOf(host);
+    const p = month(new Date(now), budget && budget.payday);
+    const facts = [];
+
+    // Baskets parked at this shop before, and how they went.
+    const slept = parked.filter((x) => x.kind === 'park' && shopOf(x.host) === shop && (x.status === 'let-go' || x.status === 'opened'));
+    const letGo = slept.filter((x) => x.status === 'let-go').length;
+    if (letGo) {
+      const text = letGo === slept.length
+        ? (letGo === 1 ? 'You let go the last basket you parked here' : letGo === 2 ? 'You let go both baskets you parked here' : `You let go all ${letGo} baskets you parked here`)
+        : `You let go ${letGo} of the ${slept.length} baskets you parked here`;
+      facts.push({ key: 'slept', icon: '🌙', text, sub: 'once you’d slept on it' });
+    }
+
+    // This shop this month.
+    const here = orders.filter((o) => o.status !== 'not-order' && shopOf(o.host) === shop);
+    const thisMonth = here.filter((o) => counts(o) && within(o.at, p));
+    if (thisMonth.length) {
+      const amount = round(thisMonth.reduce((s, o) => s + o.total, 0));
+      const last = Math.max(...thisMonth.map((o) => o.at));
+      facts.push({ key: 'shop', icon: '🛍️', text: `Your ${ordinal(thisMonth.length + 1)} order here in ${p.name}`, sub: `${gbp(amount)} at ${shop} so far, the last one ${ago(last, now)}` });
+    }
+
+    // The month: what's left a day, or what it comes to.
+    const sofar = spent(orders, p);
+    if (!over && budget && budget.monthly > 0) {
+      const after = round(budget.monthly - sofar - (price > 0 ? price : 0));
+      if (after >= 0) {
+        const { days, each } = perDay(after, p, now);
+        facts.push({
+          key: 'budget', icon: '💷',
+          text: `${price > 0 ? 'After this' : 'Left'}: ${gbp(after)} for ${days === 1 ? 'today' : `${days} days`}`,
+          sub: days === 1 ? resets(p) : `about ${gbp(each)} a day till ${dayLabel(p.end)}`,
+        });
+      }
+    } else if (!over && price > 0 && sofar > 0) {
+      const vs = lastTime(orders, p, now);
+      facts.push({ key: 'month', icon: '💷', text: `With this, ${p.name} comes to ${gbp(round(sofar + price))}`, sub: vs ? `so far ${lastTimeText(vs)}` : `${gbp(sofar)} so far` });
+    }
+
+    // Money already promised to pay-later plans.
+    const owed = stillToPay(orders, now);
+    if (owed.amount > 0) {
+      const next = nextDue(orders, now);
+      facts.push({ key: 'later', icon: '🗓️', text: `You still owe ${gbp(owed.amount)} on pay-later`, sub: next ? `next ${gbp(next.amount)} on ${dayLabel(next.due)}` : plural(owed.plans, 'plan') });
+    }
+
+    // Sent back before.
+    const back = here.filter((o) => o.status === 'returned').length;
+    if (back && here.length >= 2) {
+      facts.push({ key: 'returns', icon: '📦', text: `You sent back ${back} of your ${here.length} orders from ${shop}`, sub: shopType(shop) === 'Fashion' ? 'worth a second look at the sizes' : '' });
+    }
+    return facts.slice(0, 4);
   }
 
   // A short, non-reversible-enough tag for an order number, so a reload doesn't count it twice
@@ -252,5 +391,6 @@
   TM.ledger = {
     shopOf, bundled, month, week, within, resets, plan, PLANS, spent, stillToPay, over, fit, shopType, report, tag, clampPayday, SHORT, LONG, dayLabel,
     NOBUY_TYPES, noBuyPeriod, noBuy, paused, MONTH,
+    ago, daysLeft, perDay, previous, lastTime, lastTimeText, topShops, nextDue, checkoutFacts, ordinal,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,6 +1,8 @@
-// The Till Morning wait rule, ported from TmRules in targets/SafariExtension/TmInbox.swift.
-// Keep the two in step: 1 hour for every £10 (1 hour up to £20), doubled in sale week,
-// never ready at night (22:00–08:00 moves to 08:00); "not sure" waits till 08:00.
+// The Till Morning wait rule, ported from TmRules in targets/SafariExtension/TmInbox.swift:
+// 1 hour for every £10 (1 hour up to £20), doubled in sale week, and never ready during your night.
+// Your night is the night lock's hours (23:00 to 07:00 unless you change them): a basket that would
+// come back in it waits till the night ends, with the chip "Would end at night, so 07:00". "Not sure"
+// waits till the night ends. (Before 0.9.0 the night was fixed at 22:00 to 08:00.)
 // Classic script: works in the service worker (importScripts), content scripts and pages.
 (function (root) {
   const TM = (root.TM = root.TM || {});
@@ -8,20 +10,26 @@
   const BAND_HOURS = { under20: 1, '20to50': 3, '50to100': 8, over100: 12 };
   const BAND_LABEL = { unsure: 'Not sure', under20: 'Under £20', '20to50': '£20 to £50', '50to100': '£50 to £100', over100: 'Over £100' };
   const HOUR = 3600 * 1000;
+  const NIGHT = { from: 23, to: 7 };
+  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
 
-  function next8am(after) {
+  // The next time it's `hour`:00 after `after`.
+  function nextMorning(after, hour = NIGHT.to) {
     const d = new Date(after);
-    d.setHours(8, 0, 0, 0);
+    d.setHours(hour, 0, 0, 0);
     if (d <= after) d.setDate(d.getDate() + 1);
     return d;
   }
+  const next8am = (after) => nextMorning(after, 8);
 
-  // Returns { ready: Date, why: [chip text] }.
-  function wait({ band = 'exact', price = null, sale = false, now = new Date() } = {}) {
+  // Returns { ready: Date, why: [chip text] }. `night` is your night's hours, { from, to }.
+  function wait({ band = 'exact', price = null, sale = false, now = new Date(), night = NIGHT } = {}) {
     const why = [];
+    const from = Number.isInteger(night && night.from) ? night.from : NIGHT.from;
+    const to = Number.isInteger(night && night.to) ? night.to : NIGHT.to;
     if (band === 'unsure') {
-      why.push('Not sure? It waits till 08:00');
-      return { ready: next8am(now), why };
+      why.push(`Not sure? It waits till ${hh(to)}`);
+      return { ready: nextMorning(now, to), why };
     }
     let hours;
     if (band === 'exact' && typeof price === 'number') {
@@ -36,10 +44,9 @@
       why.push('Sale week: ×2');
     }
     let ready = new Date(now.getTime() + hours * HOUR);
-    const h = ready.getHours();
-    if (h >= 22 || h < 8) {
-      ready = next8am(ready);
-      why.push('Ready at night? 08:00');
+    if (from !== to && isNight(ready, from, to)) {
+      ready = nextMorning(ready, to);
+      why.push(`Would end at night, so ${hh(to)}`);
     }
     return { ready, why };
   }
@@ -85,5 +92,5 @@
 
   const items = (n) => `${n} item${n === 1 ? '' : 's'}`;
 
-  TM.rules = { wait, next8am, duration, readyLabel, workTime, money, pounds, isNight, items };
+  TM.rules = { wait, NIGHT, hh, nextMorning, next8am, duration, readyLabel, workTime, money, pounds, isNight, items };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

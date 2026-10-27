@@ -1,11 +1,19 @@
 # Till Morning for Chrome
 
 A pause at checkout, on desktop Chrome and Edge. On a shop's checkout page it reads the basket total
-from the page, on this computer only, and offers to park the basket till morning. Parked baskets
-wait in a waiting room and come back as a notification when they're ready.
+from the page, on this computer only, and offers to park the basket ("Park it till 07:00 tomorrow":
+1 hour per £10, and nothing comes back during your night, 23:00 to 07:00 unless you change it on
+Home) or a reminder in 1 hour. Parked baskets wait in a waiting room and come back as a notification
+when they're ready; your recorded note plays there too, before you decide.
+
+Below the wait, the card shows a few facts from your own log ("From your own log"): how the baskets
+you parked at this shop went ("You let go 2 of the 3 baskets you parked here"), your orders here this
+month, what's left a day till payday after this basket, and what's still owed on pay-later. The
+Spending page adds what's left a day, how this month compares with the same point last month, your
+top shops, and the next pay-later payment. All worked out on this computer; never money "saved".
 
 With a budget set (monthly, per order, or both, month starting on payday), a basket that goes over
-gets "This basket is £5 over your budget. Are you sure?", with Park it till morning first and a
+gets "This basket is £5 over your budget. Are you sure?", with "Park it till …" first and a
 60-second "Yes, I'm sure". On the 30 big shops, if one thing in the basket would bring it back under,
 the card says which ("Take one out to fit") and rings that line in the shop's own basket; the shopper
 takes it out, Till Morning never changes the basket. Orders only count on the shop's thank-you page;
@@ -15,10 +23,12 @@ checkouts get "Fashion is paused until 1 February", with "Save it for February" 
 the waiting room until the month is over) and a 60-second "It's essential".
 
 On a checkout at any other shop (once "Check every shop's checkout" is on), the card also checks the shop for
-scam signals and, if it finds many, warns before you pay: "Hold on. This shop shows 11 risk signals",
+scam signals and, if it finds many, warns before you pay: "Hold on. This shop shows 11 warning signs",
 with Leave this shop, Show me how to check, or I trust this shop. The toolbar's "Is this legit?" runs
-the same check on whatever page you're on. Results are "High risk", "Worth a closer look" or "No risk
-signals found", never "safe". The engine is the frozen v1 that passed the accuracy test, unchanged.
+the same check on whatever page you're on. Results are "High risk", "N warning signs" (worth a closer
+look) or "Passed all 6 checks" with a score like 6/6; the 30 big shops say "Official site". It never
+says "safe": a check looks for warning signs and can't promise a shop is honest, and the terms page
+says so. The engine is the frozen v1 that passed the accuracy test, unchanged.
 
 Installing opens a welcome page and starts a 7-day free week with no card. After it, the pause,
 night lock, budget, take one out to fit, counted orders, report and no-buy month need a plan (£3.99 a
@@ -33,21 +43,23 @@ week ends, and 7 days before a yearly plan renews.
 2. Click **Load unpacked** and choose this folder (the repository's root, where `manifest.json` is).
 3. Go to a checkout on one of the 30 shops in `manifest.json` (ASOS, Amazon, Zara, Next...).
 
-Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in the toolbar pop-up.
+Your night is 23:00 to 07:00: parked baskets never come back during it, and night lock (on by default)
+makes checkout wait till morning. Change the hours on Home; turn night lock off, or set your hourly
+pay, in the toolbar pop-up.
 
 ## What's where
 
 | File | What it does |
 | --- | --- |
-| `src/shared/rules.js` | The wait rule, same as the iPhone app and Safari (`TmRules`): 1 h per £10, 1 h up to £20, ×2 in sale week, never ready 22:00 to 08:00 |
+| `src/shared/rules.js` | The wait rule, same as the iPhone app and Safari (`TmRules`): 1 h per £10, 1 h up to £20, ×2 in sale week, never ready during your night (23:00 to 07:00 unless you change it) |
 | `src/shared/reader.js` | Reads the page: checkout or order confirmation, the total, item count, and pay-later (offered at checkout; used, only when the order page says "Paid with" or names it under "Payment method") |
-| `src/content/checkout.js` | The checkout card (closed shadow DOM, so shop styles can't touch it) |
+| `src/content/checkout.js` | The checkout card (closed shadow DOM, so shop styles can't touch it). It comes back on a refresh until you decide (park, save, "I planned this", or through the slow door); once closed, a small sign stays in the corner with the shop check's result and opens the card again. After parking, "Close the shop" closes the tab |
 | `src/background/sw.js` | Service worker: waiting room, alarms, notifications. All status changes happen here |
-| `src/shared/ledger.js` | Budget months (payday to payday), counted orders, pay-later plans, take one out to fit, no-buy month, the report |
+| `src/shared/ledger.js` | Budget months (payday to payday), counted orders, pay-later plans, take one out to fit, no-buy month, the report, and the facts for the checkout card (`checkoutFacts`: this shop, parked baskets here, left a day, pay-later owed) |
 | `src/content/lines.js` | Reads the basket's lines (name, price, quantity) for "Take one out to fit", and draws the ring round one. Only trusted when the lines add up to the checkout total |
 | `src/shared/store.js` | `chrome.storage.local`. Changes wait their turn so none are lost |
 | `src/popup/` | Toolbar pop-up: the month so far, the waiting room, night lock and pay |
-| `src/pages/waiting.*`, `src/pages/report.*` | The full waiting room, and the spending report with the budget and no-buy month settings |
+| `src/pages/waiting.*`, `src/pages/report.*` | The waiting room (a ticket per basket with a live countdown, why it waits, your note to play, "Let it go now" any time and "Open the basket" once it's ready), and the spending report (week or month: left a day, compared with last time, top shops, next pay-later payment) with the budget and no-buy month settings |
 | `src/content/snapshot.js` | Gathers what the scam check reads, as the accuracy test's crawler did: home, a product page, the page you're on, up to 5 policy pages |
 | `src/engine/scamcheck.js` | The frozen engine v1, generated by `scripts/build-engine.mjs` from `engine/v1/`. Don't edit it |
 | `src/engine/context.js`, `src/engine/data/` | The engine's lists (brands, prices, known retailers, templates, top sites), byte-identical to the test |
@@ -56,9 +68,17 @@ Night lock is on from 23:00 to 07:00. Turn it off, or set your hourly pay, in th
 | `src/shared/plan.js` | The free week and the plan: who has what, and when the reminders go off |
 | `src/shared/config.js` | Public settings: RevenueCat's public key and purchase links (off until set) and the support email |
 | `src/shared/payments.js` | RevenueCat: the purchase link for a plan, the status request, and reading its answer into the plan record |
-| `src/pages/welcome.*` | Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock |
+| `src/pages/welcome.*` | Home. Opened once on install: the free week, "Check every shop's checkout", pay, budget, night lock, the note |
+| `src/pages/note.*` | "A note from calm you", as in the app: pick words that make your resolve strong (or write your own), then record up to 20 seconds of your voice (MediaRecorder, kept in `chrome.storage.local`), shown on the checkout card with a play button. It plays through Web Audio from the bytes, so a shop's media rules can't block it |
+| `src/shared/checks.js` | The shop check as six things you can picture (address, site age, prices, pressure, who runs it, payment), each ticked or flagged from the engine's signals, with a shield. Used by the card, the sign and the pop-up |
 | `src/pages/plan.*` | Where the free week stands, the two plans, manage or cancel |
-| `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is |
+| `src/pages/terms.*` | Terms of use: what "Passed all 6 checks", "Official site" and "Warning signs" mean and don't mean, you decide, no guarantee (UK consumer rights kept). Needs a solicitor's read before charging money |
+| `src/shared/nav.js` | The navigation on every page, from one place: a bar that stays at the top (a tab bar at the bottom on narrow windows), with a count of waiting baskets on the Waiting tab |
+| `src/pages/privacy.*` | What it reads, keeps and sends, each permission, and "Delete everything". Can be hosted as is, with `src/shared/night.css`, `fonts/` and `art/puzzle.webp` beside it |
+| `src/shared/night.css` | The look, from the iPhone app (`app/expo/src/ui/theme.ts`): night sky with a violet glow, chunky press-down buttons, purple torn tickets, the blue "volt" card, switches, stickers that float (never in the way of a click), and the navigation bar on every page (Home, Waiting, Spending, Your note, Plan) |
+| `src/shared/mascot.js` | The lime mascot as inline SVG, in five moods (calm, sleepy, happy, hmm, alarm). Used on the shop-page cards, where a shop's rules could block pictures |
+| `src/shared/art/` | The app's mascot stickers (from `app/expo/assets/mascots/` in the till-morning repo), for the pop-up and pages |
+| `src/shared/fonts/` | Fredoka and Figtree, as in the app (SIL Open Font License, `OFL.txt`). Shop-page cards get them from the service worker as data, so shops can't block them or see the extension's files |
 
 Differences from the Safari extension, on purpose:
 
@@ -145,6 +165,9 @@ Every check runs on this computer. Page text is read in the tab and only the tot
 pay-later provider and shop name reach the extension's own storage. For "Take one out to fit" the
 basket's lines are read in the tab, used there and then, and not kept. Order numbers are kept only as a
 short tag, to stop a reload counting an order twice.
+
+The note from calm you is recorded only on the note page, when you press record (Chrome asks for the
+microphone first), and stays in the extension's storage. It's never sent anywhere.
 
 Three kinds of request leave the computer, and nothing else:
 

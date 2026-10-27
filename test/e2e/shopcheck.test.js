@@ -154,7 +154,14 @@ async function card(page) {
     const [x1, y1, , , x3, y3] = model.content;
     await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
   };
-  return { text, click, done: () => cdp.detach() };
+  // The card's box, for a screenshot of just the card (the store images use it).
+  const box = async (selector = '.card') => {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: shadow.nodeId, selector });
+    const { model } = await cdp.send('DOM.getBoxModel', { nodeId });
+    const [x1, y1, , , x3, y3] = model.border;
+    return { x: x1, y: y1, width: x3 - x1, height: y3 - y1 };
+  };
+  return { text, click, box, done: () => cdp.detach() };
 }
 async function cardMatching(page, re, ms = 10000) {
   const end = Date.now() + ms;
@@ -175,19 +182,24 @@ test('a fake shop: the checkout card checks it, then warns before you pay', asyn
   await page.evaluate(() => { document.cookie = 'session=abc123; path=/'; });
   shopLog.length = 0;
   await page.goto(shop('www.trainer-outlet-uk.com', '/checkouts/c1'));
-  const c = await cardMatching(page, /Hold on\. This shop shows \d+ risk signals\./);
+  const c = await cardMatching(page, /Hold on\. This shop shows \d+ warning signs\./);
   assert.match(c.text, /Website registered 9 days ago/);
   assert.match(c.text, /Nike/);
   assert.match(c.text, /and \d+ more Leave this shop Show me how to check I trust this shop, carry on/);
-  assert.match(c.text, /Risk signals, not proof\. Checked on this computer\./);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'scam-card.png') });
+  assert.match(c.text, /Warning signs, not proof\. Checked on this computer\./);
+  if (SHOTS) {
+    await page.screenshot({ path: path.join(SHOTS, 'scam-card.png') });
+    await page.waitForTimeout(1000); // let the card's pop-in finish
+    await page.screenshot({ path: path.join(SHOTS, 'scam-card-only.png'), clip: await c.box() });
+  }
 
   // It read the shop's own pages (home, a product, policies), without your cookies...
-  const read = shopLog.filter((r) => r.path !== '/checkouts/c1');
+  // (Chrome's own /favicon.ico request for the tab can land late, so it isn't counted.)
+  const read = shopLog.filter((r) => r.path !== '/checkouts/c1' && r.path !== '/favicon.ico');
   assert.ok(read.some((r) => r.path === '/'));
   assert.ok(read.some((r) => r.path.startsWith('/products/')));
   assert.ok(read.some((r) => r.path.startsWith('/policies/') || r.path.startsWith('/pages/')));
-  assert.ok(read.length <= 7);
+  assert.ok(read.length <= 7, JSON.stringify(read.map((r) => r.path)));
   assert.ok(read.every((r) => r.cookie === null), 'fetched without cookies');
   // ...and told the registry only the domain.
   assert.deepEqual(registryLog.filter((u) => !u.endsWith('/rdap/dns.json')), ['https://rdap.verisign.com/com/v1/domain/trainer-outlet-uk.com']);
@@ -214,12 +226,15 @@ test('a fake shop: the checkout card checks it, then warns before you pay', asyn
 test('a real-looking UK shop: no warning, and the card says what it found', async () => {
   const page = await context.newPage();
   await page.goto(shop('www.oakandpine-home.co.uk', '/checkouts/c1'));
-  const c = await cardMatching(page, /No risk signals found on this shop\./);
+  const c = await cardMatching(page, /Passed all 6 checks No scam signs found 6\/6/);
   assert.match(c.text, /You're at checkout/);
-  assert.match(c.text, /That isn't a guarantee\./);
+  assert.match(c.text, /Checks look for warning signs\. They can’t promise a shop is honest\./);
   assert.match(c.text, /Only the shop's web address is looked up\./);
+  // The six checks, each ticked off, and the site's age from the registry.
+  assert.match(c.text, /✓ Address nothing found ✓ Site age nothing found ✓ Prices nothing found ✓ Pressure nothing found ✓ Who runs it nothing found ✓ Payment nothing found/);
+  assert.match(c.text, /Site age: \d+ years\./);
   assert.doesNotMatch(c.text, /Nothing is sent anywhere/);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'real-shop-card.png') });
+  if (SHOTS) await page.waitForTimeout(1000).then(() => page.screenshot({ path: path.join(SHOTS, 'real-shop-card.png') }));
   await c.done();
   await page.close();
 });
@@ -246,17 +261,17 @@ test('"Is this legit?" checks the page you are on', async () => {
   await popup.setViewportSize({ width: 360, height: 640 });
   await popup.goto(`chrome-extension://${extId}/src/popup/popup.html?tab=${tabId}`);
   await popup.click('#legit');
-  await popup.waitForSelector('.verdict b.high', { timeout: 15000 });
+  await popup.waitForSelector('.verdict .scan.high', { timeout: 15000 });
   const v = await popup.textContent('#verdict');
   assert.match(v, /High risk/);
-  assert.match(v, /trainer-outlet-uk\.com shows \d+ risk signals/);
-  if (SHOTS) await popup.screenshot({ path: path.join(SHOTS, 'popup-legit.png') });
+  assert.match(v, /trainer-outlet-uk\.com shows \d+ warning signs/);
+  if (SHOTS) await popup.waitForTimeout(1000).then(() => popup.screenshot({ path: path.join(SHOTS, 'popup-legit.png') }));
 
   await page.goto(shop('www.oakandpine-home.co.uk', '/products/oak-chopping-board'));
   await popup.reload();
   await popup.click('#legit');
-  await popup.waitForSelector('.verdict b.none, .verdict b.look', { timeout: 15000 });
-  assert.match(await popup.textContent('#verdict'), /No risk signals found/);
+  await popup.waitForSelector('.verdict .scan.ok, .verdict .scan.look', { timeout: 15000 });
+  assert.match(await popup.textContent('#verdict'), /Passed all \d checks/);
   await popup.close();
   await page.close();
 });
@@ -267,18 +282,18 @@ test('after the free week, the shop check still runs on its own, free', async ()
   try {
     const page = await context.newPage();
     await page.goto(shop('www.trainer-outlet-uk.com', '/checkouts/c1'));
-    const c = await cardMatching(page, /Hold on\. This shop shows \d+ risk signals\./);
+    const c = await cardMatching(page, /Hold on\. This shop shows \d+ warning signs\./);
     assert.doesNotMatch(c.text, /Park/);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'free-scam-card.png') });
+    if (SHOTS) await page.waitForTimeout(1000).then(() => page.screenshot({ path: path.join(SHOTS, 'free-scam-card.png') }));
     await c.done();
     await page.close();
 
     const real = await context.newPage();
     await real.goto(shop('www.oakandpine-home.co.uk', '/checkouts/c1'));
-    const r = await cardMatching(real, /No risk signals found on this shop\./);
+    const r = await cardMatching(real, /Passed all 6 checks No scam signs found 6\/6/);
     assert.match(r.text, /The pause is off\. See plans/);
     assert.doesNotMatch(r.text, /You're at checkout|Park/);
-    if (SHOTS) await real.screenshot({ path: path.join(SHOTS, 'free-real-shop.png') });
+    if (SHOTS) await real.waitForTimeout(1000).then(() => real.screenshot({ path: path.join(SHOTS, 'free-real-shop.png') }));
     await r.done();
     // A clean result goes away on its own after 10 seconds.
     await real.waitForTimeout(11000);

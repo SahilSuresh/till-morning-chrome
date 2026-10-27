@@ -8,25 +8,33 @@
   <link rel="stylesheet" href="report.css">
 </head>
 <body>
+  <nav class="topbar" data-page="spending"></nav>
+  <script src="../shared/nav.js"></script>
   <main>
-    <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</div>
     <header class="top">
       <h1 id="title">Spending</h1>
-      <div class="tabs" role="tablist" aria-label="Range">
+      <div class="seg" role="tablist" aria-label="Range">
         <button role="tab" data-range="week" aria-selected="false">This week</button>
         <button role="tab" data-range="month" aria-selected="true">This month</button>
       </div>
     </header>
 
-    <section class="card total" aria-label="Total">
+    <section class="card total volt" aria-label="Total">
+      <span class="sticker total-art"><img src="../shared/art/welcome.webp" alt="" width="84" height="84"></span>
       <div><b id="total">£0.00</b> <span class="muted" id="of"></span></div>
       <div class="bar" id="barwrap" hidden><i id="bar"></i></div>
       <div class="split muted small"><span id="left"></span><span id="later"></span></div>
+      <div class="hints" id="hints" hidden><span class="hint" id="pace"></span><span class="hint" id="vs"></span></div>
     </section>
 
     <section class="card" aria-labelledby="h-types">
       <h2 id="h-types">Where it went</h2>
       <div id="types" class="lines"></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-shops" id="shops" hidden>
+      <h2 id="h-shops">Top shops</h2>
+      <div id="shoplist" class="lines"></div>
     </section>
 
     <section class="card lines" aria-label="The month in numbers" id="facts"></section>

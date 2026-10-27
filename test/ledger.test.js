@@ -180,3 +180,129 @@ test('the report counts no-buy baskets and "took one out" apart from over-budget
   assert.deepEqual(plain(r.overBudget), { times: 2, parked: 1, wentAhead: 0, tookOneOut: 1 });
   assert.deepEqual(plain(r.noBuy), { saved: 2, essential: 1 });
 });
+
+// ---- Help at checkout and on the Spending page ----------------------------------------------------
+
+test('what is left a day till the month resets', () => {
+  const p = ledger.month(new Date(at(10, 23, 21)), 28); // Fri 23 Oct, resets Wed 28 Oct
+  assert.equal(ledger.daysLeft(p, at(10, 23, 21)), 5);
+  assert.deepEqual(plain(ledger.perDay(200, p, at(10, 23, 21))), { days: 5, each: 40 });
+  assert.equal(ledger.daysLeft(p, at(10, 27, 23)), 1, 'the last day counts as one');
+  assert.deepEqual(plain(ledger.perDay(-20, p, at(10, 23))), { days: 5, each: 0 });
+});
+
+test('this point last month, and nothing to compare in a first month', () => {
+  const p = ledger.month(new Date(at(10, 10)), 1); // October, day 10
+  const orders = [
+    { id: 'a', host: 'asos.com', total: 50, at: at(9, 4), status: 'counted' },
+    { id: 'b', host: 'asos.com', total: 30, at: at(9, 20), status: 'counted' }, // after this point in September
+    { id: 'c', host: 'zara.com', total: 90, at: at(10, 3), status: 'counted' },
+  ];
+  const v = ledger.lastTime(orders, p, at(10, 10));
+  assert.deepEqual(plain(v), { name: 'September', then: 50, diff: 40 });
+  assert.equal(ledger.lastTimeText(v), '£40 more than at this point in September');
+  assert.equal(ledger.lastTimeText({ name: 'September', then: 90, diff: -12.5 }), '£12.50 less than at this point in September');
+  assert.equal(ledger.lastTimeText({ name: 'last week', then: 10, diff: 0.4 }), 'about the same as at this point last week');
+  assert.equal(ledger.lastTime(orders.slice(2), p, at(10, 10)), null, 'no orders last month: no comparison');
+  const w = ledger.week(new Date(at(10, 28)));
+  assert.equal(ledger.lastTime([{ id: 'd', host: 'x.com', total: 5, at: at(10, 20), status: 'counted' }], w, at(10, 28)).name, 'last week');
+});
+
+test('top shops by what was spent there', () => {
+  const p = ledger.month(new Date(at(10, 20)), 1);
+  const orders = [
+    { id: '1', host: 'www.amazon.co.uk', total: 12.5, at: at(10, 2), status: 'counted' },
+    { id: '2', host: 'amazon.co.uk', total: 30, at: at(10, 9), status: 'counted' },
+    { id: '3', host: 'asos.com', total: 60, at: at(10, 11), status: 'counted' },
+    { id: '4', host: 'asos.com', total: 99, at: at(10, 12), status: 'returned' },
+    { id: '5', host: 'Corner shop', total: 4, at: at(10, 12), status: 'counted' },
+    { id: '6', host: 'boots.com', total: 8, at: at(9, 12), status: 'counted' },
+  ];
+  assert.deepEqual(plain(ledger.topShops(orders, p)), [
+    { shop: 'asos.com', amount: 60, orders: 1 },
+    { shop: 'amazon.co.uk', amount: 42.5, orders: 2 },
+    { shop: 'Corner shop', amount: 4, orders: 1 },
+  ]);
+});
+
+test('the next pay-later payment, with same-day payments added up', () => {
+  const orders = [
+    { id: '1', host: 'asos.com', total: 86.5, at: at(10, 24), status: 'counted', plan: ledger.plan(86.5, 'Klarna', at(10, 24)) },
+    { id: '2', host: 'zara.com', total: 30, at: at(10, 24), status: 'counted', plan: ledger.plan(30, 'Klarna', at(10, 24)) },
+    { id: '3', host: 'next.co.uk', total: 40, at: at(10, 24), status: 'returned', plan: ledger.plan(40, 'Klarna', at(10, 24)) },
+  ];
+  const n = ledger.nextDue(orders, at(10, 27));
+  assert.equal(n.amount, 38.83);
+  assert.equal(n.plans, 2);
+  assert.equal(short(n.due), '24 Nov');
+  assert.equal(ledger.nextDue([], at(10, 27)), null);
+});
+
+test('the checkout card gets a few facts from your own log', () => {
+  const now = at(10, 23, 21);
+  const data = {
+    budget: { monthly: 400, perOrder: null, payday: 28 },
+    orders: [
+      { id: '1', host: 'www.amazon.co.uk', total: 22.1, at: at(10, 2), status: 'counted' },
+      { id: '2', host: 'amazon.co.uk', total: 20, at: at(10, 21), status: 'counted' },
+      { id: '3', host: 'amazon.co.uk', total: 15, at: at(10, 5), status: 'returned' },
+      { id: '4', host: 'asos.com', total: 86.5, at: at(10, 10), status: 'counted', payLater: 'Klarna', plan: ledger.plan(86.5, 'Klarna', at(10, 10)) },
+    ],
+    parked: [
+      { id: 'p1', kind: 'park', host: 'www.amazon.co.uk', status: 'let-go' },
+      { id: 'p2', kind: 'park', host: 'amazon.co.uk', status: 'let-go' },
+      { id: 'p3', kind: 'park', host: 'amazon.co.uk', status: 'opened' },
+      { id: 'p4', kind: 'park', host: 'amazon.co.uk', status: 'waiting' },
+      { id: 'p5', kind: 'remind', host: 'amazon.co.uk', status: 'let-go' },
+    ],
+  };
+  const f = plain(ledger.checkoutFacts(data, 'www.amazon.co.uk', 15.97, now));
+  assert.deepEqual(f.map((x) => x.key), ['slept', 'shop', 'budget', 'later']);
+  assert.equal(f[0].text, 'You let go 2 of the 3 baskets you parked here');
+  assert.equal(f[1].text, 'Your 3rd order here in October');
+  assert.equal(f[1].sub, '£42.10 at amazon.co.uk so far, the last one 2 days ago');
+  // £400 - £128.60 spent - £15.97 = £255.43 for 5 days (23 to 27 Oct)
+  assert.equal(f[2].text, 'After this: £255.43 for 5 days');
+  assert.equal(f[2].sub, 'about £51.09 a day till Wed 28 Oct');
+  assert.equal(f[3].text, 'You still owe £57.66 on pay-later');
+  assert.equal(f[3].sub, 'next £28.83 on Tue 10 Nov');
+
+  const over = plain(ledger.checkoutFacts(data, 'amazon.co.uk', 500, now, { over: true }));
+  assert.equal(over.some((x) => x.key === 'budget'), false, 'the over-budget card already shows the budget');
+});
+
+test('without a budget the card says what the month comes to; a new shop says nothing about it', () => {
+  const now = at(10, 23, 21);
+  const orders = [
+    { id: '1', host: 'zara.com', total: 30, at: at(9, 2), status: 'counted' },
+    { id: '2', host: 'zara.com', total: 50, at: at(10, 2), status: 'counted' },
+    { id: '3', host: 'zara.com', total: 40, at: at(10, 9), status: 'returned' },
+  ];
+  const f = plain(ledger.checkoutFacts({ orders, parked: [], budget: { monthly: null, payday: 1 } }, 'shop.example', 20, now));
+  assert.deepEqual(f.map((x) => x.key), ['month']);
+  assert.equal(f[0].text, 'With this, October comes to £70');
+  assert.equal(f[0].sub, 'so far £20 more than at this point in September');
+  const z = plain(ledger.checkoutFacts({ orders, parked: [], budget: null }, 'www.zara.com', 20, now));
+  assert.deepEqual(z.map((x) => x.key), ['shop', 'month', 'returns']);
+  assert.equal(z[2].text, 'You sent back 1 of your 3 orders from zara.com');
+  assert.equal(z[2].sub, 'worth a second look at the sizes');
+  assert.deepEqual(plain(ledger.checkoutFacts({ orders: [], parked: [] }, 'x.com', 20, now)), [], 'nothing in the log: nothing to say');
+  const one = [{ id: '1', host: 'boots.com', total: 12, at: at(10, 20), status: 'counted' }];
+  assert.equal(ledger.checkoutFacts({ orders: one, parked: [] }, 'x.com', 20, now)[0].sub, '£12 so far');
+});
+
+test('the report adds what is left a day, last time, top shops and the next payment', () => {
+  const now = at(10, 23, 21);
+  const p = ledger.month(new Date(now), 28);
+  const orders = [
+    { id: '1', host: 'asos.com', total: 100, at: at(10, 1), status: 'counted' },
+    { id: '2', host: 'asos.com', total: 25, at: at(9, 1), status: 'counted' },
+  ];
+  const r = ledger.report({ orders, budget: { monthly: 300, payday: 28 } }, p, now);
+  assert.deepEqual(plain(r.pace), { days: 5, each: 40 });
+  assert.equal(r.vs.name, 'September');
+  assert.equal(r.vs.diff, 75);
+  assert.equal(r.top[0].shop, 'asos.com');
+  assert.equal(r.nextDue, null);
+  assert.equal(ledger.report({ orders, budget: { monthly: 50, payday: 28 } }, p, now).pace, null, 'over: no per-day');
+});

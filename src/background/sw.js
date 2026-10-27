@@ -18,14 +18,17 @@ const HOUR = 3600 * 1000;
 async function answerWait({ price }) {
   const s = await store.settings();
   const now = new Date();
-  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
+  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now, night: s.nightLock });
   return {
     waits: rules.duration(w.ready - now),
     ready: rules.readyLabel(w.ready, now),
     why: w.why,
     work: typeof price === 'number' ? rules.workTime(price, s.wage) : '',
+    workHours: typeof price === 'number' ? Math.round((price / (s.wage > 0 ? s.wage : 12)) * 100) / 100 : null,
+    wage: s.wage > 0 ? s.wage : 12,
     night: s.nightLock.on && rules.isNight(now, s.nightLock.from, s.nightLock.to),
-    nightEnds: `${String(s.nightLock.to).padStart(2, '0')}:00`,
+    nightEnds: rules.hh(s.nightLock.to),
+    nightFrom: rules.hh(s.nightLock.from),
   };
 }
 
@@ -47,8 +50,12 @@ async function checkout({ price, items, host }) {
   if (typeof price === 'number') {
     await store.add('seen', { host, total: price, items: items ?? null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
   }
-  const [wait, m, s] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings()]);
-  return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent), noBuy: noBuyAt(s.noBuy, host, now) };
+  const [wait, m, s, orders, parked] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings(), store.list('orders'), store.parked()]);
+  const over = ledger.over(price, m.budget, m.spent);
+  // A few facts from your own log, for the card: this shop this month, how parked baskets here went,
+  // what's left a day, what's still owed on pay-later.
+  const facts = ledger.checkoutFacts({ orders, parked, budget: s.budget }, host, price, now, { over: !!over });
+  return { ...wait, meter: m, over, noBuy: noBuyAt(s.noBuy, host, now), facts };
 }
 
 // ---- No-buy month -------------------------------------------------------------------------------
@@ -79,14 +86,14 @@ async function noBuy({ action, start, types }) {
 }
 
 // "Save it for February": the basket waits in the waiting room until the month is over, then comes
-// back at 08:00 on the first day after it.
+// back when your night ends (07:00 by default) on the first day after it.
 async function saveForLater({ price, items, host, url, what }) {
   if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const s = await store.settings();
   const st = ledger.noBuy(s.noBuy);
   if (!st) return { ok: false, reason: 'no-nobuy' };
   const back = new Date(st.to);
-  back.setHours(8, 0, 0, 0);
+  back.setHours(s.nightLock.to, 0, 0, 0); // the morning your night ends
   const entry = await store.addParked({
     id: newId(), kind: 'park', reason: 'nobuy', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
     parkedAt: Date.now(), readyAt: back.getTime(), status: 'waiting',
@@ -97,8 +104,14 @@ async function saveForLater({ price, items, host, url, what }) {
 
 // What happened at an over-budget check: parked, back to the basket, or "Yes, I'm sure".
 // No-buy month moments have kind 'nobuy' (saved, essential or closed); the others are over budget.
-async function moment({ host, total, by, outcome, kind }) {
-  await store.add('moments', { id: newId(), host, total, by: by ?? null, outcome, at: Date.now(), ...(kind === 'nobuy' ? { kind } : {}) });
+// A card closed and then opened again from its sign can change its answer: the same id updates it.
+async function moment({ id, host, total, by, outcome, kind }) {
+  await store.edit('moments', (list) => {
+    const i = id ? list.findIndex((m) => m.id === id) : -1;
+    if (i !== -1) list[i] = { ...list[i], outcome };
+    else list.push({ id: id || newId(), host, total, by: by ?? null, outcome, at: Date.now(), ...(kind === 'nobuy' ? { kind } : {}) });
+    return { list };
+  });
   return { ok: true };
 }
 
@@ -106,10 +119,10 @@ async function park({ price, items, host, url, what }) {
   if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const s = await store.settings();
   const now = new Date();
-  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
+  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now, night: s.nightLock });
   const entry = await store.addParked({
     id: newId(), kind: 'park', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
-    parkedAt: now.getTime(), readyAt: w.ready.getTime(), status: 'waiting',
+    parkedAt: now.getTime(), readyAt: w.ready.getTime(), status: 'waiting', why: w.why,
   });
   await chrome.alarms.create(`park:${entry.id}`, { when: entry.readyAt });
   return { ok: true, id: entry.id, ready: rules.readyLabel(w.ready, now) };
@@ -246,6 +259,7 @@ async function scan({ snapshot }) {
     signals: r.signals.map((x) => x.id),
     anchors: r.anchors,
     known: r.anchors.includes('known_retailer') || r.anchors.includes('top_site'),
+    registered: (snap.rdap && snap.rdap.registered) || null,
     lookupFailed: !top && !(snap.rdap && snap.rdap.registered),
   };
 }
@@ -262,6 +276,15 @@ async function trust({ domain }) {
 async function leave(message, sender) {
   if (sender && sender.tab && sender.tab.id !== undefined) await chrome.tabs.remove(sender.tab.id);
   return { ok: true };
+}
+
+// ---- A note from calm you -----------------------------------------------------------------------
+// Recorded on the note page and kept on this computer only. The checkout card asks for what it says
+// first, and for the sound itself only when you press play.
+async function note({ full }) {
+  const { note: n } = await chrome.storage.local.get('note');
+  if (!n || !n.data) return { ok: true, note: null };
+  return { ok: true, note: full ? n : { secs: n.secs, text: n.text || '' } };
 }
 
 // "Show me how to check": a page of steps anyone can take, with this shop's name filled in.
@@ -283,6 +306,8 @@ async function syncAllSites() {
   const on = await chrome.permissions.contains({ origins: ALL_SITES });
   const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ['all-sites'] });
   if (on && !existing.length) await chrome.scripting.registerContentScripts([allSitesScript()]);
+  // After an update the file list can change (0.6.0 added mascot.js): keep the registered one in step.
+  if (on && existing.length && existing[0].js.join() !== allSitesScript().js.join()) await chrome.scripting.updateContentScripts([allSitesScript()]);
   if (!on && existing.length) await chrome.scripting.unregisterContentScripts({ ids: ['all-sites'] });
   return { ok: true, on };
 }
@@ -403,6 +428,9 @@ async function deleteData() {
 // ---- Ready: bring the basket back ---------------------------------------------------------------
 
 async function ready(id) {
+  // A basket let go early stays let go: its alarm is cleared, and an old one changes nothing.
+  const was = (await store.parked()).find((p) => p.id === id);
+  if (!was || was.status !== 'waiting') return;
   const entry = await store.updateParked(id, { status: 'ready' });
   if (!entry) return;
   const price = typeof entry.total === 'number' ? ` (${rules.money(entry.total)})` : '';
@@ -432,6 +460,9 @@ async function openBasket(id) {
 }
 async function letGo(id) {
   await store.updateParked(id, { status: 'let-go', decidedAt: Date.now() });
+  // Let go before it was ready (from the waiting room): no notification later.
+  await Promise.all([chrome.alarms.clear(`park:${id}`), chrome.alarms.clear(`remind:${id}`)]);
+  await chrome.notifications.clear(`tm:${id}`);
 }
 
 chrome.notifications.onButtonClicked.addListener((nid, button) => {
@@ -447,7 +478,24 @@ chrome.notifications.onClicked.addListener((nid) => {
 });
 
 // Messages from the cards and the extension's pages.
+// The app's fonts for the cards on shop pages, sent as data so a shop's rules can't block them and
+// shop pages can't see the extension's files. Read once per service worker.
+const FONT_FILES = ['fredoka-latin-600-normal', 'fredoka-latin-700-normal', 'figtree-latin-500-normal', 'figtree-latin-700-normal', 'figtree-latin-800-normal'];
+let fontCache = null;
+async function fonts() {
+  if (!fontCache) {
+    fontCache = Promise.all(FONT_FILES.map(async (name) => {
+      const buf = new Uint8Array(await (await fetch(chrome.runtime.getURL(`src/shared/fonts/${name}.woff2`))).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { name, data: btoa(bin) };
+    })).catch((e) => { fontCache = null; throw e; });
+  }
+  return { ok: true, fonts: await fontCache };
+}
+
 const handlers = {
+  fonts,
   wait: answerWait,
   checkout,
   moment,
@@ -463,6 +511,7 @@ const handlers = {
   trust,
   leave,
   howto,
+  note,
   allSites: syncAllSites,
   plan: planInfo,
   checkPaid,

@@ -8,14 +8,19 @@
   <link rel="stylesheet" href="pages.css">
 </head>
 <body>
+  <nav class="topbar" data-page="home"></nav>
+  <script src="../shared/nav.js"></script>
   <main>
-    <div class="brand"><img class="dot" src="../../icons/icon-48.png" alt=""> Till Morning</div>
-    <header>
-      <h1>Till Morning checks your checkout</h1>
-      <p class="lead">Do you need it, and is it real? Two questions, asked just before you pay.</p>
+    <header class="hero">
+      <span class="sticker"><img src="../shared/art/welcome.webp" alt="" width="104" height="104"></span>
+      <div>
+        <h1>Till Morning checks your checkout</h1>
+        <p class="lead">Do you need it, and is it real? Two questions, asked just before you pay.</p>
+      </div>
     </header>
 
-    <section class="card" aria-labelledby="h-week">
+    <section class="card volt week" aria-labelledby="h-week">
+      <span class="sticker week-art"><img src="../shared/art/ticket.webp" alt="" width="92" height="92"></span>
       <h2 id="h-week">Your free week has started</h2>
       <p class="muted">Everything is on for 7 days. No card, so there's nothing to cancel. After that, the pause, budget and spending report are <b id="monthly">£3.99</b> a month or <b id="yearly">£24.99</b> a year.</p>
       <p class="muted"><span class="free">Free</span> The scam check stays free for everyone.</p>
@@ -24,16 +29,16 @@
 
     <section class="card" aria-labelledby="h-how">
       <h2 id="h-how">What happens at checkout</h2>
-      <ul class="ticks">
+      <ul class="ticks feats">
         <li>On 30 big UK shops (ASOS, Amazon, Zara, Next and more), a card shows your basket total, how long it waits, and offers to park it till morning.</li>
         <li>With a budget set, a basket that goes over gets "This basket is £5 over your budget. Are you sure?"</li>
-        <li>On any other shop, if you allow it below, Till Morning checks the shop for scam signals before you pay.</li>
+        <li>Every card shows the shop check: a shield, and six things it looked at (the web address, the site's age, prices, pressure tricks, who runs it, payment). On any other shop, if you allow it below, it checks for scam signals before you pay.</li>
         <li>Anywhere, the toolbar's "Is this legit?" checks the page you're on.</li>
       </ul>
     </section>
 
     <section class="card" aria-labelledby="h-all">
-      <h2 id="h-all">Check every shop's checkout</h2>
+      <div class="cardhead"><span class="sticker"><img src="../shared/art/puzzle.webp" alt="" width="64" height="64"></span><h2 id="h-all">Check every shop's checkout</h2></div>
       <p class="muted">Fake shops are the ones you've never heard of, so this is the part that protects you most. Chrome will ask to let Till Morning "read and change all your data on all websites". It needs that to read a shop it doesn't know. What it actually does:</p>
       <ul class="plain">
         <li>Looks at pages on this computer to spot a checkout. It only checks a shop at checkout, or when you press "Is this legit?".</li>
@@ -52,16 +57,24 @@
         <label>Limit per order, £<input type="number" name="perOrder" min="0" step="1" inputmode="decimal" placeholder="none"></label>
         <label>Month starts on day<input type="number" name="payday" min="1" max="28" step="1"></label>
       </form>
-      <label class="toggle"><span>Night lock, 23:00 to 07:00<br><span class="muted small">Browse all night; checkout waits till morning, with a slow "It's urgent".</span></span><input type="checkbox" id="night"></label>
+      <div class="toggle nighthours"><span>Your night<br><span class="muted small">Parked baskets never come back during it. They come back when it ends.</span></span>
+        <span class="hours"><label>From <select id="nfrom" aria-label="Your night starts at"></select></label> <label>to <select id="nto" aria-label="Your night ends at"></select></label></span></div>
+      <label class="toggle"><span>Night lock<br><span class="muted small">During your night, checkout waits till morning too, with a slow "It's urgent". Browsing is fine.</span></span><input type="checkbox" class="switch" id="night"></label>
       <p class="muted small" id="saved" role="status"></p>
     </section>
 
+    <section class="card" aria-labelledby="h-note">
+      <div class="cardhead"><span class="micbadge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12.5" rx="3.5"/><path d="M5 11.2a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.9V20h2.5a1 1 0 0 1 0 2h-7a1 1 0 0 1 0-2H11v-1.9a7 7 0 0 1-6-6.9z"/></svg></span><h2 id="h-note">A note from calm you</h2></div>
+      <p class="muted" id="notewhat">Record a few words while you feel calm. They go on the checkout card, in your own voice, for when the sale noise is loudest.</p>
+      <a class="btn violet inline" id="notego" href="note.html">Record your note</a>
+    </section>
+
     <section class="card" aria-labelledby="h-pin">
-      <h2 id="h-pin">Pin it</h2>
+      <div class="cardhead"><span class="sticker"><img src="../shared/art/bubble.webp" alt="" width="64" height="64"></span><h2 id="h-pin">Pin it</h2></div>
       <p class="muted">Click the puzzle piece next to Chrome's address bar and pin Till Morning, so "Is this legit?" is one click away.</p>
     </section>
 
-    <p class="fine">Till Morning can miss scams, and a warning isn't proof. <a href="privacy.html">What Till Morning reads, keeps and sends</a></p>
+    <p class="fine">Till Morning can miss scams, and a warning isn't proof. <a href="privacy.html">What Till Morning reads, keeps and sends</a> · <a href="terms.html">Terms of use</a></p>
   </main>
   <script src="../shared/config.js"></script>
   <script src="../shared/rules.js"></script>
