@@ -11,6 +11,8 @@ const { chromium } = require('playwright');
 const EXT = path.join(__dirname, '..', '..');
 const FIX = path.join(__dirname, '..', 'fixtures');
 const SHOTS = process.env.TM_SHOTS || '';
+// The shipped config: payments may be on (test or live links) or off.
+const PAYMENTS = (() => { const g = {}; new Function('globalThis', fs.readFileSync(path.join(EXT, 'src/shared/config.js'), 'utf8'))(g); return !!g.TM.config.payments; })();
 const pages = { '/checkout/fit': 'fit-checkout.html', '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html', '/basket': 'basket.html', '/checkout/confirmation': 'thanks.html' };
 
 let server, port, context, worker, extId, noteKept;
@@ -456,7 +458,7 @@ test('installing opens the welcome page, and the free week starts with no card',
   assert.ok(rec.trialStart > Date.now() - 10 * 60000, 'the free week started at install');
   assert.match(rec.userId, /^[0-9a-f-]{36}$/);
   const alarms = await worker.evaluate(() => chrome.alarms.getAll().then((a) => a.map((x) => x.name).sort()));
-  assert.deepEqual(alarms.filter((n) => n.startsWith('plan:')), ['plan:trial-end', 'plan:trial-remind']);
+  assert.deepEqual(alarms.filter((n) => n.startsWith('plan:')), [...(PAYMENTS ? ['plan:daily'] : []), 'plan:trial-end', 'plan:trial-remind']);
 
   // The set-up form saves as you go.
   await setStorage({ settings: {} });
@@ -478,7 +480,7 @@ test('installing opens the welcome page, and the free week starts with no card',
   await setStorage({ settings: { nightLock: { on: false } } });
 });
 
-test('the plan page and pop-up show the free week; payments are not open yet', async () => {
+test('the plan page and pop-up show the free week, and the buy button matches whether payments are on', async () => {
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
   await popup.waitForFunction(() => !document.getElementById('planline').hidden);
@@ -491,8 +493,9 @@ test('the plan page and pop-up show the free week; payments are not open yet', a
   assert.match(await page.textContent('#nowmore'), /No card was taken, so nothing will be charged\./);
   assert.equal(await page.textContent('#py'), '£24.99 a year');
   assert.equal(await page.textContent('#pm'), '£3.99 a month');
-  assert.equal(await page.isDisabled('#buy'), true);
-  assert.equal(await page.textContent('#buy'), 'Payments open soon');
+  assert.equal(await page.isDisabled('#buy'), !PAYMENTS);
+  if (PAYMENTS) assert.match(await page.textContent('#buy'), /^Continue with /);
+  else assert.equal(await page.textContent('#buy'), 'Payments open soon');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'plan.png'), fullPage: true });
   await page.close();
 
