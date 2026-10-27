@@ -32,9 +32,11 @@ const basket = { price: 86.5, items: 2, host: 'asos.com', url: 'https://www.asos
 test('wait answers the card: how long, when, why, and work time', async () => {
   const { chrome } = startWorker(at(25, 21, 10));
   const w = await chrome.send({ type: 'wait', price: 86.5 });
-  assert.equal(w.waits, '10 h 50 min');
-  assert.equal(w.ready, '08:00 tomorrow');
-  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 08:00']);
+  assert.equal(w.waits, '9 h 50 min');
+  assert.equal(w.ready, '07:00 tomorrow');
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 07:00']);
+  assert.equal(w.nightEnds, '07:00');
+  assert.equal(w.nightFrom, '23:00');
   assert.equal(w.work, '7 h 13 min');
   assert.equal(w.night, false);
 });
@@ -49,16 +51,28 @@ test('night lock is on from 23:00, and can be turned off', async () => {
   assert.equal(w.night, false);
 });
 
+test('the wait follows the night hours you set on Home', async () => {
+  const { chrome } = startWorker(at(25, 19, 10), { settings: { nightLock: { on: true, from: 22, to: 6 } } });
+  const w = await chrome.send({ type: 'wait', price: 86.5 }); // 9 h from 19:10 is 04:10, in your night
+  assert.equal(w.ready, '06:00 tomorrow');
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 06:00']);
+  assert.equal(w.nightFrom, '22:00');
+  assert.equal(w.nightEnds, '06:00');
+  const r = await chrome.send({ type: 'park', ...basket });
+  assert.equal(chrome._data.parked[0].readyAt, at(26, 6).getTime());
+  assert.equal(r.ready, '06:00 tomorrow');
+});
+
 test('park puts the basket in the waiting room and sets an alarm for when it is ready', async () => {
   const { chrome } = startWorker(at(25, 21, 10));
   const r = await chrome.send({ type: 'park', ...basket });
   assert.equal(r.ok, true);
-  assert.equal(r.ready, '08:00 tomorrow');
+  assert.equal(r.ready, '07:00 tomorrow');
   const [entry] = chrome._data.parked;
   assert.equal(entry.status, 'waiting');
   assert.equal(entry.total, 86.5);
-  assert.equal(entry.readyAt, at(26, 8).getTime());
-  assert.equal(chrome._alarms.get(`park:${entry.id}`).scheduledTime, at(26, 8).getTime());
+  assert.equal(entry.readyAt, at(26, 7).getTime());
+  assert.equal(chrome._alarms.get(`park:${entry.id}`).scheduledTime, at(26, 7).getTime());
 });
 
 test('remind me in 1 hour sets a one-hour alarm', async () => {
@@ -105,10 +119,10 @@ test('waiting room buttons work through messages too', async () => {
 });
 
 test('a basket let go before it was ready stays let go, with no notification later', async () => {
-  const { chrome, context } = startWorker(at(25, 21, 20));
+  const { chrome, context } = startWorker(at(25, 22, 20));
   const r = await chrome.send({ type: 'park', price: 15.97, items: 1, host: 'amazon.co.uk', url: 'https://www.amazon.co.uk/checkout' });
   const p = chrome._data.parked[0];
-  assert.deepEqual([...p.why], ['£20 or less: 1 h', 'Would end at night, so 08:00'], 'the reason is kept with the basket');
+  assert.deepEqual([...p.why], ['£20 or less: 1 h', 'Would end at night, so 07:00'], 'the reason is kept with the basket');
   assert.ok(chrome._alarms.has(`park:${r.id}`));
   await chrome.send({ type: 'letGo', id: r.id });
   assert.equal(chrome._alarms.has(`park:${r.id}`), false, 'the alarm is cleared');
@@ -153,6 +167,27 @@ test('checkout notes the total without counting it, and says when it is over bud
   assert.equal(r.waits, '4 h');
   assert.equal(chrome._data.seen.length, 1);
   assert.equal(chrome._data.orders.length, 1, 'a checkout is not an order');
+});
+
+test('checkout answers with facts from your own log: this shop, parked baskets here, per day', async () => {
+  const seed = {
+    settings: { budget: { monthly: 300, perOrder: null, payday: 28 } },
+    orders: [{ id: 'o1', host: 'amazon.co.uk', total: 40, at: at(21, 12).getTime(), status: 'counted', source: 'page' }],
+    parked: [
+      { id: 'p1', kind: 'park', host: 'www.amazon.co.uk', total: 20, parkedAt: at(10, 22).getTime(), readyAt: at(11, 7).getTime(), status: 'let-go' },
+      { id: 'p2', kind: 'park', host: 'amazon.co.uk', total: 30, parkedAt: at(12, 22).getTime(), readyAt: at(13, 7).getTime(), status: 'let-go' },
+    ],
+  };
+  const { chrome } = startWorker(at(25, 14), seed);
+  const r = await chrome.send({ type: 'checkout', price: 15.97, items: 1, host: 'www.amazon.co.uk' });
+  const f = plain(r.facts);
+  assert.deepEqual(f.map((x) => x.key), ['slept', 'shop', 'budget']);
+  assert.equal(f[0].text, 'You let go both baskets you parked here');
+  assert.equal(f[1].text, 'Your 2nd order here in October');
+  assert.equal(f[2].text, 'After this: £244.03 for 3 days');
+  assert.equal(f[2].sub, 'about £81.34 a day till Wed 28 Oct');
+  const over = await chrome.send({ type: 'checkout', price: 400, host: 'amazon.co.uk' });
+  assert.equal(plain(over.facts).some((x) => x.key === 'budget'), false);
 });
 
 test('no budget, no over-budget card', async () => {
@@ -271,7 +306,7 @@ test('no-buy month: start it for next month, and a paused shop gets the no-buy a
   assert.equal((await chrome.send({ type: 'checkout', price: 12, host: 'boots.com' })).noBuy, null, 'chemist not paused');
 });
 
-test('"Save it for later" waits in the waiting room until 08:00 the day the month is over', async () => {
+test('"Save it for later" waits in the waiting room until the night ends (07:00) the day the month is over', async () => {
   const { chrome } = startWorker(new Date(2026, 10, 9, 21));
   await chrome.send({ type: 'noBuy', action: 'start', start: 'today', types: ['Fashion'] });
   const r = await chrome.send({ type: 'saveForLater', price: 39.99, host: 'zara.com', url: 'https://www.zara.com/uk/en/shop/checkout' });
@@ -279,7 +314,7 @@ test('"Save it for later" waits in the waiting room until 08:00 the day the mont
   assert.equal(r.ready, 'Wed 9 Dec');
   const [p] = chrome._data.parked;
   assert.equal(p.reason, 'nobuy');
-  assert.equal(new Date(p.readyAt).toString(), new Date(2026, 11, 9, 8).toString());
+  assert.equal(new Date(p.readyAt).toString(), new Date(2026, 11, 9, 7).toString());
   assert.equal(chrome._alarms.get(`park:${p.id}`).scheduledTime, p.readyAt);
   await chrome.send({ type: 'moment', kind: 'nobuy', host: 'zara.com', total: 39.99, outcome: 'saved' });
   assert.equal(chrome._data.moments[0].kind, 'nobuy');

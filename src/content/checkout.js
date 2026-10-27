@@ -110,6 +110,14 @@
     .voice .wave i { width: 3px; border-radius: 2px; background: rgba(196,181,253,.5); }
     .voice.playing .wave i { background: #FFE7A3; animation: wave .8s ease-in-out calc(var(--i) * 70ms) infinite alternate; }
     @keyframes wave { to { transform: scaleY(.35); } }
+    .facts { margin-top: 10px; border-radius: 16px; padding: 6px 12px 4px; background: rgba(147,165,255,.07); border: 1px solid #2A2F72; }
+    .facts-h { font-size: 11px; font-weight: 800; color: #8A8EC6; letter-spacing: .02em; }
+    .fact { display: flex; align-items: center; gap: 9px; padding: 5px 0; }
+    .fact + .fact { border-top: 1px dashed #2E3374; }
+    .fact i { flex: none; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-style: normal; font-size: 13.5px; background: #232868; box-shadow: 0 2px 0 #171A4A; }
+    .fact span { min-width: 0; display: grid; line-height: 1.25; }
+    .fact b { font-size: 13px; font-weight: 700; color: #F3F2FF; }
+    .fact small { font-size: 11.5px; font-weight: 600; color: #8A8EC6; }
     .fit { margin-top: 12px; border-radius: 18px; padding: 11px 14px; background: rgba(255,201,77,.10); border: 1.5px solid rgba(255,201,77,.38); }
     .fit .lab { color: #FFC94D; }
     .fit p { margin-top: 4px; font-size: 14px; }
@@ -389,10 +397,17 @@
     const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
     const later = offers.length ? `<div class="note">If you ${esc(how)}, the whole ${money(total)} still counts as spent now.</div>` : '';
     const chips = `<div class="chips">${(w.why || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
-    // Why the wait is that long, in words: a basket that would come back at night waits till 08:00.
+    // Why the wait is that long, in words: a basket that would come back at night waits till your night ends.
     const nightMoved = (w.why || []).some((c) => /at night/.test(c));
-    const whyNight = nightMoved ? '<p class="fine left">Nothing comes back between 22:00 and 08:00, so you decide with a fresh head.</p>' : '';
+    const whyNight = nightMoved ? `<p class="fine left">Nothing comes back during your night (${esc(w.nightFrom || '23:00')} to ${esc(w.nightEnds || '07:00')}), so you decide with a fresh head.</p>` : '';
     const parkLabel = `Park it till ${esc(String(w.ready || 'morning').replace(' today', ''))}`;
+    // A few facts from your own log: this shop this month, how parked baskets here went, what's left
+    // a day, what's still owed on pay-later. Worked out in the service worker.
+    const facts = Array.isArray(w.facts) ? w.facts.slice(0, 3) : [];
+    const factsBox = facts.length
+      ? `<div class="facts" role="group" aria-label="From your own log"><div class="facts-h">From your own log</div>${facts.map((f) =>
+        `<div class="fact" data-fact="${esc(f.key)}"><i aria-hidden="true">${esc(f.icon)}</i><span><b>${esc(f.text)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ''}</span></div>`).join('')}</div>`
+      : '';
     const calmYou = voiceRow(n && n.note);
 
     // "Take one out to fit": on the 30 big shops, read the basket's lines and find the one thing
@@ -437,14 +452,14 @@
         </div>
         <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
         <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}${whyNight}</div>
-        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
+        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}${factsBox}
         ${later}${calmYou}
         <button class="main" data-act="park">${parkLabel}</button>
         <button class="second" data-act="back">Back to my basket</button>
         <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button>
         <p class="fine">Logged as "at checkout". It only counts once the order goes through.</p>`;
     } else {
-      const left = m && m.budget.monthly > 0 ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
+      const left = m && m.budget.monthly > 0 && !facts.some((f) => f.key === 'budget') ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
       const ruleBox = w.waits
         ? `<div class="rule"><div class="row"><span class="lab">It waits</span><span class="big">${esc(w.waits)}</span></div>
              <div class="when">Ready ${esc(w.ready)}</div>${chips}${w.night ? '' : whyNight}</div>`
@@ -459,7 +474,7 @@
       html = `
         <h2>${w.night ? "It's late. This can wait till morning." : "You're at checkout"}</h2>
         <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${esc(work)}${w.night ? nightLine : ' Sleep on it?'}${left}</p>
-        ${ruleBox}${later}${calmYou}
+        ${ruleBox}${factsBox}${later}${calmYou}
         ${buttons}
         <p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p>`;
     }

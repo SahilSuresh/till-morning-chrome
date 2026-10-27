@@ -6,10 +6,25 @@ const { rules } = load(['src/shared/rules.js']).TM;
 const at = (d, h, m = 0) => new Date(2026, 9, d, h, m); // 25 Oct 2026 is a Sunday
 const hm = (d) => `${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-test('£86.50 at 21:10 waits 9 h, lands at night, so moves to 08:00', () => {
+test('£86.50 at 21:10 waits 9 h, lands at night, so moves to 07:00 when the night ends', () => {
   const w = rules.wait({ price: 86.5, now: at(25, 21, 10) });
-  assert.equal(hm(w.ready), '26 08:00');
-  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 08:00']);
+  assert.equal(hm(w.ready), '26 07:00');
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 07:00']);
+});
+
+test('the wait ends when your own night ends', () => {
+  const w = rules.wait({ price: 86.5, now: at(25, 19, 10), night: { from: 22, to: 6 } }); // 04:10
+  assert.equal(hm(w.ready), '26 06:00');
+  assert.deepEqual([...w.why], ['£87: 9 h', 'Would end at night, so 06:00']);
+  const late = rules.wait({ price: 86.5, now: at(25, 21, 10), night: { from: 0, to: 9 } }); // 06:10
+  assert.equal(hm(late.ready), '26 09:00');
+  assert.equal(hm(rules.wait({ band: 'unsure', now: at(25, 10), night: { from: 23, to: 8 } }).ready), '26 08:00');
+});
+
+test('£15.97 at 21:20 is ready at 22:20, before the night starts', () => {
+  const w = rules.wait({ price: 15.97, now: at(25, 21, 20) });
+  assert.equal(hm(w.ready), '25 22:20');
+  assert.deepEqual([...w.why], ['£20 or less: 1 h']);
 });
 
 test('£20 or less waits 1 hour', () => {
@@ -19,9 +34,10 @@ test('£20 or less waits 1 hour', () => {
   assert.equal(hm(rules.wait({ price: 20, now: at(25, 12) }).ready), '25 13:00');
 });
 
-test('£20 at 21:30 would be ready 22:30, so it waits till 08:00', () => {
-  const w = rules.wait({ price: 20, now: at(25, 21, 30) });
-  assert.equal(hm(w.ready), '26 08:00');
+test('£20 at 22:30 would be ready 23:30, so it waits till 07:00', () => {
+  const w = rules.wait({ price: 20, now: at(25, 22, 30) });
+  assert.equal(hm(w.ready), '26 07:00');
+  assert.equal(hm(rules.wait({ price: 15.97, now: at(26, 2, 11) }).ready), '26 07:00', 'at 02:11 it comes back at 07:00, not 08:00');
 });
 
 test('sale week doubles the wait', () => {
@@ -30,10 +46,10 @@ test('sale week doubles the wait', () => {
   assert.deepEqual([...w.why], ['£120: 12 h', 'Sale week: ×2']);
 });
 
-test('not sure waits till the next 08:00', () => {
-  assert.equal(hm(rules.wait({ band: 'unsure', now: at(25, 10) }).ready), '26 08:00');
-  assert.equal(hm(rules.wait({ band: 'unsure', now: at(25, 7) }).ready), '25 08:00');
-  assert.deepEqual([...rules.wait({ band: 'unsure', now: at(25, 7) }).why], ['Not sure? It waits till 08:00']);
+test('not sure waits till the night ends, 07:00', () => {
+  assert.equal(hm(rules.wait({ band: 'unsure', now: at(25, 10) }).ready), '26 07:00');
+  assert.equal(hm(rules.wait({ band: 'unsure', now: at(25, 6) }).ready), '25 07:00');
+  assert.deepEqual([...rules.wait({ band: 'unsure', now: at(25, 6) }).why], ['Not sure? It waits till 07:00']);
 });
 
 test('price bands match the app', () => {

@@ -76,3 +76,17 @@ details summary { cursor: pointer; font-weight: 700; color: var(--blue-l); }
 #facts .line span:first-child { font-weight: 700; }
 details summary { list-style: none; }
 details summary::-webkit-details-marker { display: none; }
+/* What's left a day, and this point last time: pills on the blue card. */
+.hints { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hints[hidden], .hint[hidden] { display: none; }
+.hint { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; background: rgba(10,14,80,.4); color: #fff; font-size: 13px; font-weight: 700; }
+#pace::before { content: "📅"; }
+#vs::before { content: "↘"; font-weight: 900; color: #5EE9B5; }
+#vs.more::before { content: "↗"; color: #FFC94D; }
+/* Top shops: a lettered tile, the shop, how many orders, the amount. */
+#shoplist { margin-top: 6px; }
+.line.shop { align-items: center; }
+.line.shop i { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font: 700 17px var(--display); font-style: normal; color: var(--ink); background: var(--tint); box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.line.shop .sn { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.line.shop .sn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line.shop .sn small { font-size: 12.5px; color: var(--t2); font-weight: 600; }

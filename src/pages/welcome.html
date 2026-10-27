@@ -57,7 +57,9 @@
         <label>Limit per order, £<input type="number" name="perOrder" min="0" step="1" inputmode="decimal" placeholder="none"></label>
         <label>Month starts on day<input type="number" name="payday" min="1" max="28" step="1"></label>
       </form>
-      <label class="toggle"><span>Night lock, 23:00 to 07:00<br><span class="muted small">Browse all night; checkout waits till morning, with a slow "It's urgent".</span></span><input type="checkbox" class="switch" id="night"></label>
+      <div class="toggle nighthours"><span>Your night<br><span class="muted small">Parked baskets never come back during it. They come back when it ends.</span></span>
+        <span class="hours"><label>From <select id="nfrom" aria-label="Your night starts at"></select></label> <label>to <select id="nto" aria-label="Your night ends at"></select></label></span></div>
+      <label class="toggle"><span>Night lock<br><span class="muted small">During your night, checkout waits till morning too, with a slow "It's urgent". Browsing is fine.</span></span><input type="checkbox" class="switch" id="night"></label>
       <p class="muted small" id="saved" role="status"></p>
     </section>
 

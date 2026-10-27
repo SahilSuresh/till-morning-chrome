@@ -62,3 +62,16 @@ test('a reminder and a no-buy basket say why they wait', () => {
   assert.deepEqual([...ticket.whyFor({ kind: 'remind' })], ['You asked for a reminder in 1 hour']);
   assert.deepEqual([...ticket.whyFor({ kind: 'park', reason: 'nobuy' })], ['Saved till your no-buy month ends']);
 });
+
+test('your note plays from the waiting room: a strip when ready, a small button while waiting', () => {
+  const note = { text: 'Stay strong. You don’t need this tonight.', secs: 6 };
+  const ready = ticket.waitCard({ ...base, status: 'ready', readyAt: Date.now() - 1 }, Date.now(), { note });
+  assert.match(ready, /class="wt-voice" data-act="voice"/);
+  assert.match(ready, /Before you decide, hear your note/);
+  assert.match(ready, /“Stay strong\. You don’t need this tonight\.”/);
+  const waiting = ticket.waitCard({ ...base, readyAt: Date.now() + 3600e3 }, Date.now(), { note: { text: '', secs: 9 } });
+  assert.match(waiting, /class="wt-note" data-act="voice"/);
+  assert.doesNotMatch(waiting, /wt-voice/);
+  assert.doesNotMatch(ticket.waitCard({ ...base, status: 'ready', readyAt: Date.now() - 1 }), /data-act="voice"/, 'no note, no button');
+  assert.doesNotMatch(ticket.waitCard({ ...base, status: 'ready', readyAt: 1 }, Date.now(), { note: { text: '<b>x</b>', secs: 3 } }), /<b>x<\/b>/, 'the words are escaped');
+});

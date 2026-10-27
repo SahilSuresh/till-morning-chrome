@@ -18,14 +18,15 @@ const HOUR = 3600 * 1000;
 async function answerWait({ price }) {
   const s = await store.settings();
   const now = new Date();
-  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
+  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now, night: s.nightLock });
   return {
     waits: rules.duration(w.ready - now),
     ready: rules.readyLabel(w.ready, now),
     why: w.why,
     work: typeof price === 'number' ? rules.workTime(price, s.wage) : '',
     night: s.nightLock.on && rules.isNight(now, s.nightLock.from, s.nightLock.to),
-    nightEnds: `${String(s.nightLock.to).padStart(2, '0')}:00`,
+    nightEnds: rules.hh(s.nightLock.to),
+    nightFrom: rules.hh(s.nightLock.from),
   };
 }
 
@@ -47,8 +48,12 @@ async function checkout({ price, items, host }) {
   if (typeof price === 'number') {
     await store.add('seen', { host, total: price, items: items ?? null, at: now }, (x) => now - x.at < 7 * 24 * HOUR);
   }
-  const [wait, m, s] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings()]);
-  return { ...wait, meter: m, over: ledger.over(price, m.budget, m.spent), noBuy: noBuyAt(s.noBuy, host, now) };
+  const [wait, m, s, orders, parked] = await Promise.all([answerWait({ price }), meter(new Date(now)), store.settings(), store.list('orders'), store.parked()]);
+  const over = ledger.over(price, m.budget, m.spent);
+  // A few facts from your own log, for the card: this shop this month, how parked baskets here went,
+  // what's left a day, what's still owed on pay-later.
+  const facts = ledger.checkoutFacts({ orders, parked, budget: s.budget }, host, price, now, { over: !!over });
+  return { ...wait, meter: m, over, noBuy: noBuyAt(s.noBuy, host, now), facts };
 }
 
 // ---- No-buy month -------------------------------------------------------------------------------
@@ -79,14 +84,14 @@ async function noBuy({ action, start, types }) {
 }
 
 // "Save it for February": the basket waits in the waiting room until the month is over, then comes
-// back at 08:00 on the first day after it.
+// back when your night ends (07:00 by default) on the first day after it.
 async function saveForLater({ price, items, host, url, what }) {
   if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const s = await store.settings();
   const st = ledger.noBuy(s.noBuy);
   if (!st) return { ok: false, reason: 'no-nobuy' };
   const back = new Date(st.to);
-  back.setHours(8, 0, 0, 0);
+  back.setHours(s.nightLock.to, 0, 0, 0); // the morning your night ends
   const entry = await store.addParked({
     id: newId(), kind: 'park', reason: 'nobuy', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
     parkedAt: Date.now(), readyAt: back.getTime(), status: 'waiting',
@@ -112,7 +117,7 @@ async function park({ price, items, host, url, what }) {
   if (!(await unlocked())) return { ok: false, reason: 'locked' };
   const s = await store.settings();
   const now = new Date();
-  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now });
+  const w = rules.wait({ band: typeof price === 'number' ? 'exact' : 'unsure', price, sale: s.sale, now, night: s.nightLock });
   const entry = await store.addParked({
     id: newId(), kind: 'park', host, url, what: what || `${host} basket`, total: price ?? null, items: items ?? null,
     parkedAt: now.getTime(), readyAt: w.ready.getTime(), status: 'waiting', why: w.why,

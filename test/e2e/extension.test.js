@@ -13,7 +13,7 @@ const FIX = path.join(__dirname, '..', 'fixtures');
 const SHOTS = process.env.TM_SHOTS || '';
 const pages = { '/checkout/fit': 'fit-checkout.html', '/checkout': 'checkout.html', '/dp/B0TEST': 'product.html', '/men': 'spa.html', '/basket': 'basket.html', '/checkout/confirmation': 'thanks.html' };
 
-let server, port, context, worker, extId;
+let server, port, context, worker, extId, noteKept;
 
 test.before(async () => {
   server = http.createServer((req, res) => {
@@ -74,6 +74,7 @@ async function card(page, attr = 'data-till-morning') {
   const click = async (selector) => {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: shadow.nodeId, selector });
     assert.ok(nodeId, `no ${selector} on the card`);
+    await cdp.send('DOM.scrollIntoViewIfNeeded', { nodeId }); // a tall card scrolls, as it would for a person
     const { model } = await cdp.send('DOM.getBoxModel', { nodeId });
     const [x1, y1, , , x3, y3] = model.content;
     await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
@@ -104,6 +105,7 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   assert.match(c.text, /£87: 9 h/);
   assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);
   assert.match(c.text, /Park it till \d\d:\d\d/, 'the button says when it comes back');
+  assert.doesNotMatch(c.text, /From your own log/, 'nothing in the log yet: no facts box');
   assert.match(c.text, /Nothing is sent anywhere/);
   assert.match(c.html, /class="mascot mood-calm"/, 'the mascot is on the card');
   // A big shop: the shop check says it's a known shop, with its shield.
@@ -214,6 +216,7 @@ test('a note from calm you: record it on the note page, play it on the checkout 
   assert.ok(playing, 'the note plays on the shop page');
   await c.done();
   await page.close();
+  noteKept = await storage('note'); // played again in the waiting room once the basket is ready
   await worker.evaluate(() => chrome.storage.local.remove('note'));
 });
 
@@ -251,11 +254,19 @@ test('when the basket is ready, a notification and the waiting room offer Open o
   const notes = await worker.evaluate(() => chrome.notifications.getAll());
   assert.ok(notes[`tm:${p.id}`], 'no notification');
 
+  await setStorage({ note: noteKept });
   const room = await context.newPage();
   await room.goto(`chrome-extension://${extId}/src/pages/waiting.html#${p.id}`);
   await room.waitForSelector('button[data-act="letGo"]');
   assert.ok(await room.$(`#t-${p.id}.focus`), 'the basket from the notification is highlighted');
+  // Your note plays here too, before you decide.
+  assert.match(await room.textContent('.wt-voice'), /Before you decide, hear your note\s*“The holiday fund comes first\.”/);
+  await room.click('.wt-voice');
+  await room.waitForSelector('.wt-voice.playing');
   if (SHOTS) await room.screenshot({ path: path.join(SHOTS, 'waiting-room.png') });
+  await room.click('.wt-voice');
+  await room.waitForSelector('.wt-voice:not(.playing)');
+  await worker.evaluate(() => chrome.storage.local.remove('note'));
   await room.click('button[data-act="letGo"]');
   await room.waitForSelector('#done .ticket.done');
   assert.match(await room.textContent('#done'), /Slept\s*on it/);
@@ -272,6 +283,7 @@ test('at night the card only offers Park, Close, or a slow "It\'s urgent"', asyn
   assert.ok(c);
   assert.match(c.text, /It's late\. This can wait till morning\./);
   assert.doesNotMatch(c.text, /Remind me in 1 hour|I planned this/);
+  assert.match(c.text, /From your own log 🌙 You let go the last basket you parked here once you’d slept on it/, 'the basket let go earlier is remembered');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'night.png') });
   await c.click('[data-act="urgent"]');
   await page.waitForTimeout(1200);
@@ -385,6 +397,9 @@ test('the report adds it up, and "Sent it back" takes an order off the limit', a
   assert.match(await room.textContent('#types'), /Fashion£206\.50/);
   assert.match(await room.textContent('#facts'), /Over budget at checkout1 time · parked 0, went ahead 1/);
   assert.match(await room.textContent('#facts'), /Still to pay later£57\.66 · 1 plan/);
+  assert.match(await room.textContent('#facts'), /Next pay-later payment£28\.83 on \w{3} \d+ \w{3}/);
+  assert.match(await room.textContent('#shoplist'), /next\.co\.uk\s*1 order\s*£120\.00\s*A?\s*asos\.com\s*1 order\s*£86\.50/);
+  assert.equal(await room.isVisible('#pace'), false, 'over budget: no per-day line');
   if (SHOTS) {
     await room.setViewportSize({ width: 760, height: 1250 });
     await room.screenshot({ path: path.join(SHOTS, 'report.png'), fullPage: true });
@@ -394,6 +409,7 @@ test('the report adds it up, and "Sent it back" takes an order off the limit', a
   await room.waitForSelector('.order.back');
   assert.equal(await room.textContent('#total'), '£120.00');
   assert.match(await room.textContent('#facts'), /Sent back1 order · £86\.50/);
+  assert.match(await room.textContent('#pace'), /About £[\d.]+ a day for \d+ days|£[\d.]+ left for today/);
 
   // The week/month switch works (the tabs at the top used to catch its clicks).
   await room.click('.seg button[data-range="week"]');
@@ -446,6 +462,14 @@ test('installing opens the welcome page, and the free week starts with no card',
   await welcome.press('#setup input[name="monthly"]', 'Tab');
   await welcome.waitForFunction(() => document.getElementById('saved').textContent === 'Saved.');
   assert.equal((await storage('settings')).budget.monthly, 250);
+  // Your night: parked baskets come back when it ends (07:00 unless you change it).
+  assert.equal(await welcome.inputValue('#nfrom'), '23');
+  assert.equal(await welcome.inputValue('#nto'), '7');
+  await welcome.selectOption('#nto', '6');
+  await welcome.waitForFunction(() => document.getElementById('saved').textContent === 'Saved. Your night is 23:00 to 06:00.');
+  assert.deepEqual({ ...(await storage('settings')).nightLock }, { on: true, from: 23, to: 6 });
+  const w = await worker.evaluate(() => answerWait({ price: 15 }));
+  assert.equal(w.nightEnds, '06:00');
   if (SHOTS) await welcome.screenshot({ path: path.join(SHOTS, 'welcome.png'), fullPage: true });
   await welcome.close();
   await setStorage({ settings: { nightLock: { on: false } } });
@@ -574,8 +598,9 @@ test('no-buy month: start it on the report page; a paused shop gets the no-buy c
   assert.match(after.text, /Close the shop Stay on this page/);
   const [p] = await storage('parked');
   assert.equal(p.reason, 'nobuy');
-  assert.equal(new Date(p.readyAt).getHours(), 8);
-  assert.equal(new Date(p.readyAt).toDateString(), new Date(new Date(nb.to).getTime() + 8 * 3600e3).toDateString());
+  const nightEnds = (await storage('settings')).nightLock?.to ?? 7;
+  assert.equal(new Date(p.readyAt).getHours(), nightEnds, 'it comes back when your night ends');
+  assert.equal(new Date(p.readyAt).toDateString(), new Date(new Date(nb.to).getTime() + nightEnds * 3600e3).toDateString());
   assert.equal((await storage('moments'))[0].outcome, 'saved');
   await after.done(); await c.done();
   await page.close();

@@ -60,6 +60,7 @@ async function render() {
   renderMeter(s);
   document.getElementById('night').checked = s.nightLock.on;
   document.getElementById('nightpill').hidden = !s.nightLock.on;
+  document.getElementById('nighthours').textContent = `${rules.hh(s.nightLock.from)} to ${rules.hh(s.nightLock.to)}`;
   document.getElementById('wage').value = s.wage;
 }
 
