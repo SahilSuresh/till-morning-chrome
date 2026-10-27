@@ -74,7 +74,10 @@ async function card(page, attr = 'data-till-morning') {
   const click = async (selector) => {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: shadow.nodeId, selector });
     assert.ok(nodeId, `no ${selector} on the card`);
-    await cdp.send('DOM.scrollIntoViewIfNeeded', { nodeId }); // a tall card scrolls, as it would for a person
+    // A tall card scrolls, as it would for a person: bring the button to the middle, clear of the
+    // buttons that stay at the bottom.
+    const { object } = await cdp.send('DOM.resolveNode', { nodeId });
+    await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { this.scrollIntoView({ block: "center" }); }' });
     const { model } = await cdp.send('DOM.getBoxModel', { nodeId });
     const [x1, y1, , , x3, y3] = model.content;
     await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
@@ -100,7 +103,8 @@ test('the checkout card appears with the basket, the wait and the pay-later note
   const c = await waitForCard(page);
   assert.ok(c, 'card did not appear');
   assert.match(c.text, /You're at checkout/);
-  assert.match(c.text, /2 items, £86\.50\. That's about 7 h 13 min of your work\./);
+  assert.match(c.text, /2 items, £86\.50\. Sleep on it\?/);
+  assert.match(c.text, /Is it worth 7 h 13 min of your work\? About a whole working day, at £12 an hour\./, 'the price in hours of work, as a question');
   assert.match(c.text, /It waits/);
   assert.match(c.text, /£87: 9 h/);
   assert.match(c.text, /If you pay with Klarna, the whole £86\.50 still counts as spent now\./);

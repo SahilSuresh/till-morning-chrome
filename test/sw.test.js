@@ -38,6 +38,8 @@ test('wait answers the card: how long, when, why, and work time', async () => {
   assert.equal(w.nightEnds, '07:00');
   assert.equal(w.nightFrom, '23:00');
   assert.equal(w.work, '7 h 13 min');
+  assert.equal(w.workHours, 7.21);
+  assert.equal(w.wage, 12);
   assert.equal(w.night, false);
 });
 

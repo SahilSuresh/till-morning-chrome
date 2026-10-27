@@ -33,7 +33,7 @@
     :host { all: initial; }
     .dim { position: fixed; inset: 0; background: rgba(6,6,28,.5); z-index: 2147483646; animation: fade .25s ease-out; }
     .card { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; width: 368px; max-width: calc(100vw - 40px);
-      max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; color: #F3F2FF;
+      max-height: calc(100vh - 40px); overflow: auto; scroll-padding-bottom: 150px; box-sizing: border-box; color: #F3F2FF;
       background: radial-gradient(1.2px 1.2px at 14% 12%, rgba(255,255,255,.7), transparent 60%), radial-gradient(1px 1px at 58% 7%, rgba(255,255,255,.5), transparent 60%),
         radial-gradient(1.3px 1.3px at 40% 20%, rgba(201,211,255,.55), transparent 60%),
         radial-gradient(130% 230px at 50% 0%, rgba(124,92,255,.38), transparent 72%), #14173F;
@@ -110,6 +110,13 @@
     .voice .wave i { width: 3px; border-radius: 2px; background: rgba(196,181,253,.5); }
     .voice.playing .wave i { background: #FFE7A3; animation: wave .8s ease-in-out calc(var(--i) * 70ms) infinite alternate; }
     @keyframes wave { to { transform: scaleY(.35); } }
+    .acts { position: sticky; bottom: -14px; margin: 0 -18px; padding: 2px 18px 18px; background: linear-gradient(rgba(20,23,63,0), #14173F 16px); z-index: 1; }
+    .alarm .acts { background: linear-gradient(rgba(26,22,64,0), #1A1640 16px); }
+    .worth { display: flex; align-items: center; gap: 11px; margin-top: 10px; padding: 9px 12px; border-radius: 18px; background: rgba(255,201,77,.11); border: 1.5px solid rgba(255,201,77,.42); }
+    .worth i { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 18px; background: rgba(255,201,77,.2); }
+    .worth span { min-width: 0; display: grid; line-height: 1.3; }
+    .worth b { font: 600 16px/1.2 ${D}; color: #FFE7A3; }
+    .worth small { font-size: 12.5px; font-weight: 600; color: #B4B6E4; margin-top: 2px; }
     .facts { margin-top: 10px; border-radius: 16px; padding: 6px 12px 4px; background: rgba(147,165,255,.07); border: 1px solid #2A2F72; }
     .facts-h { font-size: 11px; font-weight: 800; color: #8A8EC6; letter-spacing: .02em; }
     .fact { display: flex; align-items: center; gap: 9px; padding: 5px 0; }
@@ -391,7 +398,12 @@
     const m = w.meter;
     const over = w.over;
     const what = `${host} basket${items ? `, ${rules.items(items)}` : ''}`;
-    const work = w.work ? ` That's about ${w.work} of your work.` : '';
+    // The price in hours of work, asked as a question: "Is it worth 1 h 20 min of your work?"
+    const days = w.workHours >= 7 ? Math.max(1, Math.round(w.workHours / 7.5 * 2) / 2) : 0;
+    const worth = w.work
+      ? `<div class="worth"><i aria-hidden="true">⏳</i><span><b>Is it worth ${esc(w.work)} of your work?</b>
+          <small>${days ? `About ${days === 1 ? 'a whole working day' : `${days} working days`}, at ${money(w.wage)} an hour.` : `That's how long it takes to earn ${money(total)}, at ${money(w.wage)} an hour.`}</small></span></div>`
+      : '';
     const nightLine = w.night ? ` Night lock is on until ${esc(w.nightEnds)}.` : '';
     // The shop offers pay-later; nobody has chosen it yet, so the note says "if".
     const how = offers.length === 1 && offers[0] === 'Pay in 3' ? 'pay in instalments' : `pay with ${offers.slice(0, 2).join(' or ')}`;
@@ -431,9 +443,9 @@
         <p>${nb.setOn ? `You set this on ${esc(nb.setOn)}. ` : ''}This basket is ${pounds(total)}.</p>
         <div class="types">${ledger.NOBUY_TYPES.map((t) => `<span class="${nb.types.includes(t) ? 'on' : ''}">${esc(t === 'Other' ? 'Other shops' : t)}</span>`).join('')}</div>
         ${calmYou}
-        <button class="main" data-act="later">Save it for ${esc(nb.later)}</button>
+        <div class="acts"><button class="main" data-act="later">Save it for ${esc(nb.later)}</button>
         <button class="second" data-act="shut">Close the shop</button>
-        <button class="ghost" data-act="essential">It's essential (60-second wait)</button>
+        <button class="ghost" data-act="essential">It's essential (60-second wait)</button></div>
         <p class="fine">${esc(nb.name)}, day ${nb.day} of ${nb.of}. Saved baskets come back in your waiting room on ${esc(nb.until)}.</p>`;
     } else if (over) {
       const monthly = over.kind === 'monthly';
@@ -450,13 +462,14 @@
           <div class="row"><span class="lab">${monthly ? 'Budget left' : 'Your limit per order'}</span><span class="val">${pounds(monthly ? over.left : over.cap)}</span></div>
           ${bar}
         </div>
+        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}
         <p>Are you sure you want to buy it? Sleeping on it costs nothing.${nightLine}</p>
         <div class="rule"><div class="row"><span class="lab">If you still want it</span><span class="when">Ready ${esc(w.ready || '')}</span></div>${chips}${whyNight}</div>
-        ${fit ? fitBox(fit, monthly ? null : over.cap) : ''}${factsBox}
+        ${factsBox}
         ${later}${calmYou}
-        <button class="main" data-act="park">${parkLabel}</button>
+        <div class="acts"><button class="main" data-act="park">${parkLabel}</button>
         <button class="second" data-act="back">Back to my basket</button>
-        <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button>
+        <button class="ghost" data-act="sure">Yes, I'm sure (60-second wait)</button></div>
         <p class="fine">Logged as "at checkout". It only counts once the order goes through.</p>`;
     } else {
       const left = m && m.budget.monthly > 0 && !facts.some((f) => f.key === 'budget') ? ` ${money(Math.max(0, m.budget.monthly - m.spent))} left of your ${money(m.budget.monthly)} for ${esc(m.month)}.` : '';
@@ -465,16 +478,16 @@
              <div class="when">Ready ${esc(w.ready)}</div>${chips}${w.night ? '' : whyNight}</div>`
         : '';
       const buttons = w.night
-        ? `<button class="main" data-act="park">${parkLabel}</button>
+        ? `<div class="acts"><button class="main" data-act="park">${parkLabel}</button>
            <button class="second" data-act="shut">Close the shop</button>
-           <button class="ghost" data-act="urgent">It's urgent</button>`
-        : `<button class="main" data-act="park">${parkLabel}</button>
+           <button class="ghost" data-act="urgent">It's urgent</button></div>`
+        : `<div class="acts"><button class="main" data-act="park">${parkLabel}</button>
            <button class="second" data-act="remind">Remind me in 1 hour</button>
-           <button class="ghost" data-act="planned">I planned this, carry on</button>`;
+           <button class="ghost" data-act="planned">I planned this, carry on</button></div>`;
       html = `
         <h2>${w.night ? "It's late. This can wait till morning." : "You're at checkout"}</h2>
-        <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${esc(work)}${w.night ? nightLine : ' Sleep on it?'}${left}</p>
-        ${ruleBox}${factsBox}${later}${calmYou}
+        <p>${items ? `${rules.items(items)}, ` : ''}${money(total)}.${w.night ? nightLine : ' Sleep on it?'}${left}</p>
+        ${worth}${ruleBox}${factsBox}${later}${calmYou}
         ${buttons}
         <p class="fine">Read on this page, on this computer. Nothing is sent anywhere.</p>`;
     }

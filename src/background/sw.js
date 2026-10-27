@@ -24,6 +24,8 @@ async function answerWait({ price }) {
     ready: rules.readyLabel(w.ready, now),
     why: w.why,
     work: typeof price === 'number' ? rules.workTime(price, s.wage) : '',
+    workHours: typeof price === 'number' ? Math.round((price / (s.wage > 0 ? s.wage : 12)) * 100) / 100 : null,
+    wage: s.wage > 0 ? s.wage : 12,
     night: s.nightLock.on && rules.isNight(now, s.nightLock.from, s.nightLock.to),
     nightEnds: rules.hh(s.nightLock.to),
     nightFrom: rules.hh(s.nightLock.from),
