@@ -15,13 +15,12 @@
     //     founding: { link: 'https://pay.rev.cat/…', price: 14.99, then: 24.99, until: '2027-01-31' }, // or null
     //   },
     payments: {
-      // TEST MODE: RevenueCat sandbox key and links (Stripe test cards only). Swap for the live rcb_
-      // key and links before publishing.
-      apiKey: 'rcb_sb_YudMaQtFCmSUelHcQTVkbZqRA',
+      // LIVE: RevenueCat Billing config "Till Morning Live" (real Stripe). Public key only.
+      apiKey: 'rcb_NgJTsHJcyKwEcPiMzUxTUyxEnHpr',
       entitlement: 'pro',
       links: {
-        monthly: 'https://pay.rev.cat/sandbox/vvowfjxjldzbhdju/',
-        yearly: 'https://pay.rev.cat/sandbox/eyvdtslldidoosly/',
+        monthly: 'https://pay.rev.cat/unqchuelvidhzutf/',
+        yearly: 'https://pay.rev.cat/vdabqazmhfornvpy/',
       },
       founding: null,
     },
