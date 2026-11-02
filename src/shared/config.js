@@ -14,7 +14,16 @@
     //     },
     //     founding: { link: 'https://pay.rev.cat/…', price: 14.99, then: 24.99, until: '2027-01-31' }, // or null
     //   },
-    payments: null,
+    payments: {
+      // LIVE: RevenueCat Billing config "Till Morning Live" (real Stripe). Public key only.
+      apiKey: 'rcb_NgJTsHJcyKwEcPiMzUxTUyxEnHpr',
+      entitlement: 'pro',
+      links: {
+        monthly: 'https://pay.rev.cat/unqchuelvidhzutf/',
+        yearly: 'https://pay.rev.cat/vdabqazmhfornvpy/',
+      },
+      founding: null,
+    },
     // Shown on the privacy page and the store listing. Empty until there's a real address.
     supportEmail: 'hello@tillmorning.co.uk',
   };

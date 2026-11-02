@@ -22,7 +22,7 @@ function startWorker(at, seed = {}, rdapAnswers = {}, { payments = null, revenue
   };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/background/sw.js'), 'utf8'), context, { filename: 'sw.js' });
   // config.js holds the public payment settings; a test can switch payments on after it loads.
-  if (payments) context.TM.config.payments = payments;
+  context.TM.config.payments = payments; // tests choose; the shipped config may be on
   return { chrome, time, context, fetch };
 }
 
